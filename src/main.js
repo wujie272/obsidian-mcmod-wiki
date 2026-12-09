@@ -1,0 +1,794 @@
+const {
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  Modal,
+  Notice,
+  MarkdownView,
+  requestUrl,
+  normalizePath,
+} = require("obsidian");
+
+const { McmodClient, FILTERS, isMcmodUrl, cleanText } = require("./mcmod.js");
+const { ModrinthClient, isModrinthUrl } = require("./modrinth.js");
+const { CurseforgeClient, isCurseforgeUrl } = require("./curseforge.js");
+const { mergeNote } = require("./merge.js");
+const { renderThumb } = require("./ui.js");
+const {
+  DEFAULT_TEMPLATE,
+  LEGACY_TEMPLATE,
+  LEGACY_TEMPLATE_1_1,
+  upgradeTemplate,
+  renderTemplate,
+  fileNameFor,
+} = require("./template.js");
+
+const DEFAULT_SETTINGS = {
+  noteFolder: "Minecraft/模组",
+  filenamePattern: "{{title}} ({{titleEn}})",
+  searchFilter: "1",
+  openAfterCreate: true,
+  bodyLimit: 12000,
+  srcMcmod: true,
+  srcModrinth: true,
+  srcCurseforge: true,
+  curseforgeKey: "",
+  updateExisting: true,
+  template: DEFAULT_TEMPLATE,
+};
+
+function sourceBadge(source) {
+  if (source === "modrinth") return "MR";
+  if (source === "curseforge") return "CF";
+  return "MC";
+}
+
+/* ------------------------------------------------------------------ */
+/* 搜索 / 输入 弹窗                                                     */
+/* ------------------------------------------------------------------ */
+
+class McmodModal extends Modal {
+  /**
+   * @param {import("obsidian").App} app
+   * @param {MainPlugin} plugin
+   * @param {{mode:"insert"|"note", initial?:string, title?:string}} opts
+   */
+  constructor(app, plugin, opts) {
+    super(app);
+    this.plugin = plugin;
+    this.opts = opts || {};
+    this.items = [];
+    this.selected = -1;
+    this.searching = false;
+  }
+
+  onOpen() {
+    const { contentEl, titleEl } = this;
+    this.modalEl.addClass("mcmod-modal");
+    titleEl.setText(
+      this.opts.title ||
+        (this.opts.mode === "note"
+          ? "生成条目笔记"
+          : "搜索条目")
+    );
+    contentEl.addClass("mcmod-body");
+
+    const bar = contentEl.createDiv({ cls: "mcmod-bar" });
+    this.inputEl = bar.createEl("input", { cls: "mcmod-input" });
+    this.inputEl.type = "text";
+    this.inputEl.placeholder = "关键词，或粘贴 mcmod.cn / modrinth.com / curseforge.com 链接";
+    this.inputEl.value = this.opts.initial || "";
+    this.searchBtn = bar.createEl("button", { cls: "mcmod-btn", text: "搜索" });
+
+    this.hintEl = contentEl.createDiv({ cls: "mcmod-hint" });
+    this.listEl = contentEl.createDiv({ cls: "mcmod-list" });
+
+    const foot = contentEl.createDiv({ cls: "mcmod-foot" });
+    this.footLink = foot.createEl("a", { text: "在浏览器中打开 MC百科搜索", href: "#" });
+    this.footLink.addEventListener("click", (e) => {
+      e.preventDefault();
+      const q = this.inputEl.value.trim();
+      window.open("https://search.mcmod.cn/s?key=" + encodeURIComponent(q), "_blank");
+    });
+
+    this.inputEl.addEventListener("keydown", (e) => this.onKey(e));
+    this.searchBtn.addEventListener("click", () => this.run());
+
+    window.setTimeout(() => this.inputEl.focus(), 50);
+    if (this.opts.initial) this.run();
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+
+  onKey(e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (this.selected >= 0 && this.items[this.selected]) this.pick(this.items[this.selected]);
+      else this.run();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      this.move(1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      this.move(-1);
+    }
+  }
+
+  move(delta) {
+    if (!this.items.length) return;
+    this.selected = (this.selected + delta + this.items.length) % this.items.length;
+    this.paintSelection();
+  }
+
+  paintSelection() {
+    const rows = this.listEl.querySelectorAll(".mcmod-item");
+    rows.forEach((r, i) => r.toggleClass("is-selected", i === this.selected));
+    const cur = rows[this.selected];
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+  }
+
+  setHint(text, isError) {
+    this.hintEl.setText(text);
+    this.hintEl.toggleClass("is-error", !!isError);
+  }
+
+  async run() {
+    const raw = this.inputEl.value.trim();
+    if (!raw || this.searching) return;
+
+    if (isMcmodUrl(raw) || isModrinthUrl(raw)) {
+      this.setHint("正在抓取条目…");
+      try {
+        const detail = await this.plugin.getDetail(raw);
+        this.close();
+        await this.plugin.handleDetail(detail, this.opts.mode);
+      } catch (err) {
+        this.setHint("抓取失败：" + err.message, true);
+      }
+      return;
+    }
+
+    this.searching = true;
+    this.setHint("搜索中…");
+    this.listEl.empty();
+    this.items = [];
+    this.groups = [];
+    this.selected = -1;
+    try {
+      const groups = await this.plugin.searchAll(raw);
+      this.groups = groups;
+      this.items = groups.reduce((acc, g) => acc.concat(g.items), []);
+      this.selected = this.items.length ? 0 : -1;
+      const summary = groups
+        .map((g) => (g.error ? g.label + " 失败" : g.label + " " + g.total))
+        .join(" · ");
+      this.setHint(summary + (this.items.length ? "" : "，没有可用的结果"));
+      this.renderItems();
+    } catch (err) {
+      this.setHint("搜索失败：" + err.message, true);
+    } finally {
+      this.searching = false;
+    }
+  }
+
+  renderItems() {
+    this.listEl.empty();
+    if (!this.items.length) {
+      this.listEl.createDiv({
+        cls: "mcmod-empty",
+        text: "没有结果。MC百科的简单搜索只匹配标题/注册名/标签；Modrinth 以英文名为主。",
+      });
+      return;
+    }
+
+    let idx = 0;
+    for (const g of this.groups || []) {
+      if (!g.items.length && !g.error) continue;
+      const head = this.listEl.createDiv({ cls: "mcmod-group" });
+      head.createSpan({ cls: "mcmod-group-name", text: g.label });
+      head.createSpan({
+        cls: "mcmod-group-count",
+        text: g.error ? "× " + g.error : "约 " + g.total + " 条",
+      });
+      if (g.error) head.addClass("is-error");
+
+      for (const item of g.items) {
+        const i = idx++;
+        const row = this.listEl.createDiv({ cls: "mcmod-item" });
+        if (i === this.selected) row.addClass("is-selected");
+
+        renderThumb(row.createDiv({ cls: "mcmod-thumb" }), item, (u) => this.plugin.loadImageAsDataUrl(u));
+
+        const main = row.createDiv({ cls: "mcmod-item-main" });
+        const top = main.createDiv({ cls: "mcmod-item-top" });
+        top.createSpan({ cls: "mcmod-item-src", text: sourceBadge(g.source) });
+        top.createSpan({ cls: "mcmod-item-title", text: item.title });
+        top.createSpan({ cls: "mcmod-item-type", text: item.type || "条目" });
+        if (item.snippet) main.createDiv({ cls: "mcmod-item-desc", text: item.snippet.slice(0, 110) });
+        main.createDiv({ cls: "mcmod-item-url", text: item.url.replace(/^https?:\/\//, "") });
+
+        row.addEventListener("click", () => this.pick(item));
+        row.addEventListener("mouseenter", () => {
+          this.selected = i;
+          this.paintSelection();
+        });
+      }
+    }
+  }
+
+  async pick(item) {
+    if (this.opts.mode === "insert") {
+      this.close();
+      this.plugin.insertLink(item);
+      return;
+    }
+    this.close();
+    await this.plugin.createNoteFromItem(item);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 设置面板                                                            */
+/* ------------------------------------------------------------------ */
+
+class McmodSettingTab extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    containerEl.createEl("h2", { text: "MC百科助手" });
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "v" + this.plugin.manifest.version + " · 搜索结果缩略图 / 三源搜索 / 更新已有笔记",
+    });
+
+    new Setting(containerEl)
+      .setName("笔记文件夹")
+      .setDesc("生成的条目笔记放在这里，不存在会自动创建。")
+      .addText((t) =>
+        t.setPlaceholder("Minecraft/模组").setValue(this.plugin.settings.noteFolder).onChange(async (v) => {
+          this.plugin.settings.noteFolder = v.trim();
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("文件名模板")
+      .setDesc("可用占位符：{{title}} {{titleEn}} {{id}}。英文名留空时括号会自动去掉。")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.filenamePattern).onChange(async (v) => {
+          this.plugin.settings.filenamePattern = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("默认搜索范围")
+      .setDesc("「全部」会连物品、教程一起搜，结果更杂但更全。对 Modrinth 来说：模组 → mod，整合包 → modpack，其他选项按不限类型处理。")
+      .addDropdown((dd) => {
+        for (const f of FILTERS) dd.addOption(f.value, f.label);
+        dd.setValue(this.plugin.settings.searchFilter).onChange(async (v) => {
+          this.plugin.settings.searchFilter = v;
+          await this.plugin.saveSettings();
+        });
+      });
+
+    containerEl.createEl("h3", { text: "搜索来源" });
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "勾选哪几个站参与搜索。粘贴链接生成笔记不受影响：三个站的链接都认。",
+    });
+
+    new Setting(containerEl)
+      .setName("MC百科")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.srcMcmod).onChange(async (v) => {
+          this.plugin.settings.srcMcmod = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Modrinth")
+      .setDesc("官方 API，无需任何配置。")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.srcModrinth).onChange(async (v) => {
+          this.plugin.settings.srcModrinth = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("CurseForge")
+      .setDesc("主站被 Cloudflare 挡、官方 API 需要 key。没填 key 时只能粘贴链接生成笔记，不能搜索。")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.srcCurseforge).onChange(async (v) => {
+          this.plugin.settings.srcCurseforge = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("CurseForge API Key")
+      .setDesc("在 console.curseforge.com 免费申请。填了才能搜索 CurseForge；只粘链接的话不用填。")
+      .addText((t) => {
+        t.inputEl.type = "password";
+        t.setPlaceholder("$2a$10$...").setValue(this.plugin.settings.curseforgeKey).onChange(async (v) => {
+          this.plugin.settings.curseforgeKey = v.trim();
+          await this.plugin.saveSettings();
+        });
+      });
+
+    new Setting(containerEl)
+      .setName("正文长度上限")
+      .setDesc("抓到的正文最多写入多少字，0 表示不限制。超长模组正文动辄上万字，会顶掉笔记的其他内容。")
+      .addText((t) => {
+        t.inputEl.type = "number";
+        t.inputEl.min = "0";
+        t.setValue(String(this.plugin.settings.bodyLimit)).onChange(async (v) => {
+          const n = Number(v);
+          this.plugin.settings.bodyLimit = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 12000;
+          await this.plugin.saveSettings();
+        });
+      });
+
+    new Setting(containerEl)
+      .setName("条目已存在时更新")
+      .setDesc("生成笔记时如果库里已有同一条目（frontmatter 的 mcmod / modrinth 匹配），只刷新站点数据，正文和你的笔记保留。关掉的话会新建一份副本。")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.updateExisting).onChange(async (v) => {
+          this.plugin.settings.updateExisting = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("生成后打开笔记")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.openAfterCreate).onChange(async (v) => {
+          this.plugin.settings.openAfterCreate = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    containerEl.createEl("h3", { text: "笔记模板" });
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text:
+        "占位符：{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} " +
+        "{{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} " +
+        "{{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{versionTable}} {{versionSection}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} " +
+        "{{sourceLabel}} {{sourceKey}} {{links}} {{downloads}} {{license}} {{repo}} {{mcmodUrl}} {{modrinthUrl}} {{date}} {{time}}",
+    });
+
+    const ta = containerEl.createEl("textarea", { cls: "mcmod-template-input" });
+    ta.value = this.plugin.settings.template;
+    ta.rows = 18;
+    ta.addEventListener("change", async () => {
+      this.plugin.settings.template = ta.value;
+      await this.plugin.saveSettings();
+    });
+
+    new Setting(containerEl).addButton((b) =>
+      b.setButtonText("恢复默认模板").onClick(async () => {
+        this.plugin.settings.template = DEFAULT_TEMPLATE;
+        await this.plugin.saveSettings();
+        ta.value = DEFAULT_TEMPLATE;
+        new Notice("已恢复默认模板");
+      })
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 插件主体                                                            */
+/* ------------------------------------------------------------------ */
+
+class MainPlugin extends Plugin {
+  async onload() {
+    await this.loadSettings();
+    this.http = async (url, opts) => {
+      const headers = Object.assign({ Accept: "*/*" }, (opts && opts.headers) || {});
+      const res = await requestUrl({ url, method: "GET", headers, throw: false });
+      return { status: res.status, text: res.text };
+    };
+    this.client = new McmodClient(this.http);
+    this.mr = new ModrinthClient(this.http);
+    this.cf = new CurseforgeClient(this.http, () => this.settings.curseforgeKey);
+    this.thumbCache = new Map();
+
+    this.addRibbonIcon("book-open", "MC百科：搜索", () => this.openSearch("insert"));
+
+    this.addCommand({
+      id: "search-insert",
+      name: "搜索并插入链接",
+      editorCallback: (editor) => this.openSearch("insert", editor.getSelection().trim()),
+      callback: () => this.openSearch("insert"),
+    });
+
+    this.addCommand({
+      id: "create-note",
+      name: "生成条目笔记",
+      callback: () => this.openSearch("note", this.getSelection()),
+    });
+
+    this.addCommand({
+      id: "refresh-note",
+      name: "刷新当前笔记的站点信息（正文保留）",
+      callback: () => this.refreshActiveNote(),
+    });
+
+    this.addCommand({
+      id: "create-note-from-clipboard",
+      name: "从剪贴板链接生成笔记",
+      callback: async () => {
+        let text = "";
+        try {
+          text = await navigator.clipboard.readText();
+        } catch (e) {
+          new Notice("读不到剪贴板，自己粘一次吧");
+          return;
+        }
+        if (!isMcmodUrl(text) && !isModrinthUrl(text) && !isCurseforgeUrl(text)) {
+          new Notice("剪贴板里不是 mcmod.cn / modrinth.com / curseforge.com 链接");
+          return;
+        }
+        try {
+          const detail = await this.getDetail(text.trim());
+          await this.handleDetail(detail, "note");
+        } catch (err) {
+          new Notice("抓取失败：" + err.message);
+        }
+      },
+    });
+
+    this.registerEvent(
+      this.app.workspace.on("editor-menu", (menu, editor) => {
+        const sel = editor.getSelection().trim();
+        menu.addItem((item) =>
+          item
+            .setTitle(sel ? `MC百科：搜索「${sel.slice(0, 12)}」` : "MC百科：搜索")
+            .setIcon("search")
+            .onClick(() => this.openSearch("insert", sel))
+        );
+      })
+    );
+
+    this.addSettingTab(new McmodSettingTab(this.app, this));
+  }
+
+  onunload() {}
+
+  getSelection() {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    return view && view.editor ? view.editor.getSelection().trim() : "";
+  }
+
+  openSearch(mode, initial) {
+    new McmodModal(this.app, this, { mode, initial: initial || "" }).open();
+  }
+
+  insertLink(item) {
+    const md = `[${item.title}](${item.url})`;
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (view && view.editor) {
+      view.editor.replaceSelection(md);
+      new Notice("已插入：" + item.title);
+      return;
+    }
+    try {
+      navigator.clipboard.writeText(md);
+      new Notice("没有打开的笔记，链接已复制到剪贴板");
+    } catch (e) {
+      new Notice("没有打开的笔记，复制也失败了");
+    }
+  }
+
+  async handleDetail(detail, mode) {
+    if (mode === "insert") {
+      this.insertLink({ title: detail.title, url: detail.url });
+    } else {
+      await this.createNoteFromDetail(detail);
+    }
+  }
+
+  async createNoteFromItem(item) {
+    const notice = new Notice("正在抓取「" + item.title + "」…", 0);
+    try {
+      const detail = await this.getDetail(item.url);
+      if (!detail.description && item.snippet) detail.description = item.snippet;
+      notice.hide();
+      await this.createNoteFromDetail(detail);
+    } catch (err) {
+      notice.hide();
+      new Notice("抓取失败：" + err.message);
+    }
+  }
+
+  /** 缩略图兜底：webview 直接加载失败时，用 requestUrl 取字节转 data URL
+   *  （Obsidian 的 requestUrl 和 webview 网络栈不是同一条路） */
+  async loadImageAsDataUrl(url) {
+    if (!url) return null;
+    if (this.thumbCache.has(url)) return this.thumbCache.get(url);
+    const res = await requestUrl({ url, method: "GET", throw: false });
+    if (!res || res.status !== 200 || !res.arrayBuffer) return null;
+    const bytes = new Uint8Array(res.arrayBuffer);
+    if (!bytes.length || bytes.length > 512 * 1024) return null;
+    let binary = "";
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    let mime = "image/png";
+    const h = res.headers || {};
+    for (const k of Object.keys(h)) {
+      if (k.toLowerCase() === "content-type") mime = String(h[k]).split(";")[0];
+    }
+    const dataUrl = "data:" + mime + ";base64," + btoa(binary);
+    this.thumbCache.set(url, dataUrl);
+    return dataUrl;
+  }
+
+  /** 并行查两个站，各自返回一组结果；某个站挂了不影响另一个 */
+  async searchAll(keyword) {
+    const st = this.settings;
+    const jobs = [];
+
+    if (st.srcMcmod !== false && this.client) {
+      jobs.push(
+        this.client
+          .search(keyword, { filter: this.settings.searchFilter })
+          .then((r) => ({ label: "MC百科", source: "mcmod", items: r.items, total: r.total }))
+          .catch((e) => ({ label: "MC百科", source: "mcmod", items: [], total: 0, error: e.message }))
+      );
+    }
+
+    if (st.srcModrinth !== false && this.mr) {
+      const typeMap = { 1: "mod", 2: "modpack" };
+      const projectType = typeMap[String(st.searchFilter)];
+      jobs.push(
+        this.mr
+          .search(keyword, projectType ? { projectType } : {})
+          .then((r) => ({ label: "Modrinth", source: "modrinth", items: r.items, total: r.total }))
+          .catch((e) => ({ label: "Modrinth", source: "modrinth", items: [], total: 0, error: e.message }))
+      );
+    }
+
+    if (st.srcCurseforge !== false && this.cf) {
+      const kindMap = { 1: "mc-mods", 2: "modpacks" };
+      const kind = kindMap[String(st.searchFilter)] || "mc-mods";
+      jobs.push(
+        this.cf
+          .search(keyword, { kind })
+          .then((r) => ({ label: "CurseForge", source: "curseforge", items: r.items, total: r.total }))
+          .catch((e) => ({
+            label: "CurseForge",
+            source: "curseforge",
+            items: [],
+            total: 0,
+            error: e.needKey ? "需要 API Key（设置里填）" : e.message,
+          }))
+      );
+    }
+    return Promise.all(jobs);
+  }
+
+  /** 按 URL 分发到对应数据源 */
+  async getDetail(url) {
+    if (isCurseforgeUrl(url)) return this.cf.detail(url);
+    if (isModrinthUrl(url)) return this.mr.detail(url);
+    return this.client.detail(url);
+  }
+
+  /** 把 meta 里的废话简介换成真简介：正文里就有，不用再发一次搜索 */
+  async fixDescription(detail) {
+    if (detail.description && !/介绍页/.test(detail.description) && detail.description.length > 20) return;
+
+    const fromBody = this.firstParagraph(detail);
+    if (fromBody) {
+      detail.description = fromBody;
+      return;
+    }
+
+    try {
+      const q = detail.titleEn || detail.title;
+      if (!q) return;
+      const res = await this.client.search(q, { filter: "0" });
+      const hit = res.items.find((i) => i.url === detail.url || i.id === detail.id);
+      if (hit && hit.snippet) {
+        const snip = hit.snippet.replace(/(\.\.\.|…)\s*$/, "").trim();
+        detail.description = /[。！？.!?:：]$/.test(snip) ? snip : snip + "…";
+      }
+      else {
+        detail.description = "";
+      }
+    } catch (e) {
+      /* 抓不到就算了，别挡着建笔记 */
+    }
+  }
+
+  /** 从正文里挑一句当简介：优先提到模组名的那段，同分取更长的（新闻短句会被挤掉） */
+  firstParagraph(detail) {
+    const text = String((detail && detail.body) || "");
+    if (text.length < 80) return "";
+    const names = [detail.title, detail.titleEn].filter(Boolean).map((x) => x.toLowerCase());
+    const cands = [];
+    for (const raw of text.split(/\n{2,}/)) {
+      const p = raw.trim();
+      if (!p || p.length < 30) continue;
+      if (/^[!#>|-]|^!\[/.test(p)) continue;
+      const plain = p.replace(/\*\*/g, "").replace(/\*/g, "");
+      const hit = names.some((n) => n && plain.toLowerCase().includes(n));
+      cands.push({ plain, score: hit ? 1 : 0, len: plain.length });
+    }
+    if (!cands.length) return "";
+    cands.sort((a, b) => b.score - a.score || b.len - a.len);
+    const best = cands[0].plain;
+    return best.length > 160 ? best.slice(0, 160).trimEnd() + "…" : best;
+  }
+
+  /** 按 frontmatter 里的 mcmod / modrinth 找库里已有的同一条目 */
+  findNoteByUrl(url) {
+    if (!url) return null;
+    const files = this.app.vault.getMarkdownFiles ? this.app.vault.getMarkdownFiles() : [];
+    for (const f of files) {
+      const cache = this.app.metadataCache.getFileCache ? this.app.metadataCache.getFileCache(f) : null;
+      const fm = cache && cache.frontmatter;
+      if (!fm) continue;
+      if (fm.mcmod === url || fm.modrinth === url) return f;
+    }
+    return null;
+  }
+
+  /** 只刷新站点数据，正文与用户内容保持原样 */
+  async updateNoteFile(file, detail) {
+    const raw = await this.app.vault.read(file);
+    const res = mergeNote(raw, detail);
+    if (res.reason) throw new Error(res.reason);
+    if (res.content === raw) {
+      new Notice("「" + file.basename + "」已经是最新");
+      return false;
+    }
+    await this.app.vault.modify(file, res.content);
+    new Notice("已更新「" + file.basename + "」：" + res.changed.join("、"));
+    return true;
+  }
+
+  async refreshActiveNote() {
+    const file = this.app.workspace.getActiveFile ? this.app.workspace.getActiveFile() : null;
+    if (!file) {
+      new Notice("先打开一篇条目笔记");
+      return;
+    }
+    const cache = this.app.metadataCache.getFileCache ? this.app.metadataCache.getFileCache(file) : null;
+    const fm = (cache && cache.frontmatter) || {};
+    const url = fm.mcmod || fm.modrinth;
+    if (!url) {
+      new Notice("这篇笔记的 frontmatter 里没有 mcmod / modrinth 字段");
+      return;
+    }
+    const notice = new Notice("正在抓取最新信息…", 0);
+    try {
+      const detail = await this.getDetail(url);
+      notice.hide();
+      const ok = await this.updateNoteFile(file, detail);
+      if (ok && this.settings.openAfterCreate) {
+        /* 文件已打开，不用再操作 */
+      }
+    } catch (err) {
+      notice.hide();
+      new Notice("更新失败：" + err.message);
+    }
+  }
+
+  /** 同一份内容两个站都有时互相挂个链接，省得自己在两边翻 */
+  async crossLink(detail) {
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^0-9a-z\u4e00-\u9fa5]/g, "");
+    try {
+      if (detail.source === "mcmod" && detail.titleEn && this.settings.srcModrinth !== false) {
+        const r = await this.mr.search(detail.titleEn, { projectType: "mod" });
+        const hit = r.items.find((i) => norm(i.title) === norm(detail.titleEn));
+        if (hit) {
+          detail.modrinthUrl = hit.url;
+          if (!detail.links.some((l) => l.url === hit.url)) detail.links.push({ label: "Modrinth", url: hit.url });
+        }
+      } else if (detail.source === "modrinth") {
+        const r = await this.client.search(detail.title, { filter: "1" });
+        const hit = r.items.find(
+          (i) => norm(i.title) === norm(detail.title) || norm(i.titleEn) === norm(detail.title)
+        );
+        if (hit) {
+          detail.mcmodUrl = hit.url;
+          if (!detail.links.some((l) => l.url === hit.url)) detail.links.push({ label: "MC百科", url: hit.url });
+        }
+      }
+    } catch (e) {
+      /* 跨站匹配失败无所谓，别挡着建笔记 */
+    }
+  }
+
+  async createNoteFromDetail(detail) {
+    const notice = new Notice("正在整理条目信息…", 0);
+    try {
+      await this.crossLink(detail);
+      await this.fixDescription(detail);
+      const s = this.settings;
+      const folder = normalizePath(s.noteFolder || ".");
+      if (!this.app.vault.getAbstractFileByPath(folder)) {
+        try {
+          await this.app.vault.createFolder(folder);
+        } catch (e) {
+          /* 可能已存在 */
+        }
+      }
+      if (s.updateExisting) {
+        const existing = this.findNoteByUrl(detail.url);
+        if (existing) {
+          notice.hide();
+          await this.updateNoteFile(existing, detail);
+          if (s.openAfterCreate) {
+            const leaf = this.app.workspace.getLeaf(false);
+            await leaf.openFile(existing);
+          }
+          return;
+        }
+      }
+
+      const name = fileNameFor(detail, s.filenamePattern);
+      let path = normalizePath(folder + "/" + name + ".md");
+      let i = 2;
+      while (this.app.vault.getAbstractFileByPath(path)) {
+        path = normalizePath(folder + "/" + name + " " + i + ".md");
+        i += 1;
+      }
+      const content = renderTemplate(s.template, detail, s);
+      const file = await this.app.vault.create(path, content);
+      notice.hide();
+      new Notice("已生成笔记：" + path);
+      if (s.openAfterCreate) {
+        const leaf = this.app.workspace.getLeaf(false);
+        await leaf.openFile(file);
+      }
+    } catch (err) {
+      notice.hide();
+      new Notice("生成笔记失败：" + err.message);
+    }
+  }
+
+  async loadSettings() {
+    const data = (await this.loadData()) || {};
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+
+    // 老版本的单值开关 → 三个独立来源开关
+    let legacyMode = data.sourceMode;
+    if (!legacyMode && typeof data.enableModrinth === "boolean") {
+      legacyMode = data.enableModrinth ? "both" : "mcmod";
+    }
+    if (legacyMode && data.srcMcmod === undefined) {
+      this.settings.srcMcmod = legacyMode !== "modrinth";
+      this.settings.srcModrinth = legacyMode !== "mcmod";
+      this.settings.srcCurseforge = legacyMode !== "mcmod" && legacyMode !== "modrinth";
+    }
+    delete this.settings.enableModrinth;
+    delete this.settings.sourceMode;
+    // 老版本保存过的「原样默认模板」升级到带正文的新模板；用户自己改过的模板不动
+    const upgraded = upgradeTemplate(this.settings.template);
+    if (upgraded) {
+      this.settings.template = upgraded;
+      await this.saveSettings();
+      new Notice("MC百科助手：模板已升级（新增正文 / 相关链接 / 来源），你的自定义排版保留");
+    }
+  }
+
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
+}
+
+module.exports = MainPlugin;

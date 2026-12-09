@@ -1,0 +1,23 @@
+{
+  "name": "obsidian-mcmod-wiki",
+  "version": "1.6.3",
+  "description": "Obsidian 插件：搜索 MC百科 / Modrinth 条目，抓成结构化笔记",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "bash build.sh ./dist",
+    "test": "node test/body.test.js && NODE_PATH=./test/stub node test/source.test.js"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "minecraft",
+    "mcmod",
+    "modrinth"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1"
+  }
+}

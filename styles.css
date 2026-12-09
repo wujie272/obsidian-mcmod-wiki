@@ -1,0 +1,212 @@
+/* MC百科助手 */
+
+.mcmod-modal {
+  width: min(680px, 92vw);
+  max-width: 92vw;
+}
+
+.mcmod-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mcmod-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.mcmod-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-modifier-form-field);
+  color: var(--text-normal);
+  font-size: 15px;
+}
+
+.mcmod-input:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+.mcmod-btn {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  border-radius: var(--radius-s, 6px);
+  cursor: pointer;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border: none;
+}
+
+.mcmod-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-height: 1em;
+}
+
+.mcmod-hint.is-error {
+  color: var(--text-error);
+}
+
+.mcmod-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 6px);
+}
+
+.mcmod-list:empty {
+  display: none;
+}
+
+.mcmod-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+}
+
+/* 缩略图 */
+.mcmod-thumb {
+  flex: 0 0 auto;
+  width: clamp(36px, 11vw, 44px);
+  height: clamp(36px, 11vw, 44px);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--background-secondary-alt);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mcmod-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mcmod-thumb-fallback {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.mcmod-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mcmod-item:last-child {
+  border-bottom: none;
+}
+
+.mcmod-item.is-selected {
+  background: var(--background-modifier-hover);
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+
+.mcmod-item-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mcmod-item-title {
+  font-weight: 600;
+  font-size: 14px;
+  word-break: break-word;
+}
+
+.mcmod-item-type {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+}
+
+.mcmod-item-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.mcmod-item-url {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-faint);
+  word-break: break-all;
+}
+
+.mcmod-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.mcmod-foot {
+  text-align: right;
+  font-size: 12px;
+}
+
+.mcmod-template-input {
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 8px;
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-modifier-form-field);
+  color: var(--text-normal);
+  resize: vertical;
+}
+
+/* 分组（MC百科 / Modrinth） */
+.mcmod-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.mcmod-group-name {
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text-muted);
+}
+
+.mcmod-group-count {
+  color: var(--text-faint);
+}
+
+.mcmod-group.is-error .mcmod-group-count {
+  color: var(--text-error);
+}
+
+.mcmod-item-src {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+}

@@ -1,0 +1,9 @@
+{
+  "id": "mcmod-wiki",
+  "name": "MC百科助手",
+  "version": "1.6.3",
+  "minAppVersion": "1.4.0",
+  "description": "搜索 MC百科 并插入链接，或一键把模组 / 资料条目抓成结构化笔记。",
+  "author": "Jay",
+  "isDesktopOnly": false
+}
