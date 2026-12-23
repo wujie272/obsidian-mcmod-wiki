@@ -1,6 +1,6 @@
 /* MC百科 (mcmod.cn) 抓取与解析 —— 不依赖 Obsidian，纯数据层 */
 
-const { extractBody } = require("./body.js");
+const { extractBody, stripThumb } = require("./body.js");
 
 const SITE = "https://www.mcmod.cn";
 const SEARCH_HOST = "https://search.mcmod.cn";
@@ -224,7 +224,8 @@ function parseDetail(html, url) {
     info.openSource = cleanText(src ? src.textContent : "");
 
     const coverEl = doc.querySelector(".class-cover-image img");
-    if (coverEl) info.cover = absolutize(coverEl.getAttribute("src"));
+    // 页面上的 src 带 @480x300.jpg 缩放后缀，写进笔记要去掉，否则只能拿到缩略图
+    if (coverEl) info.cover = stripThumb(absolutize(coverEl.getAttribute("src")));
 
     const mainCat = doc.querySelector(".common-nav a#MoldLink");
     if (mainCat) info.categories.push(cleanText(mainCat.textContent));

@@ -69,4 +69,21 @@ const r3 = mergeNote(withVer, detail);
 assert.strictEqual((r3.content.match(/## 支持版本/g) || []).length, 1, "版本段不应重复");
 assert(!r3.content.includes("| Forge | 1.0 |"), "旧版本表应被替换");
 
+// 封面：旧笔记里的缩略图后缀 / 旧 URL 都要刷新为原图
+const EXPECT = "![cover](https://i.mcmod.cn/class/cover/20210306/1615003507_10167_FDkc.jpg)";
+const withOldCover = note.replace(
+  "# 机械动力 · Create\n",
+  "# 机械动力 · Create\n\n![cover](https://i.mcmod.cn/class/cover/2020/old.jpg@480x300.jpg)\n"
+);
+const r4 = mergeNote(withOldCover, detail);
+assert(r4.content.includes(EXPECT), "封面应换成站点给的原图: " + detail.cover);
+assert(!r4.content.includes("@480x300.jpg"), "旧缩放后缀应被清掉");
+assert(r4.changed.includes("封面"), "changed 应记录封面");
+assert(r4.content.includes("这是我自己整理的正文"), "换封面不能动正文");
+// 幂等
+const r5 = mergeNote(r4.content, detail);
+assert.strictEqual(r5.content, r4.content, "封面已是最新时不应再改");
+// 没有封面行的笔记不乱插
+assert(!r.content.includes("![cover]"), "没封面行就别硬塞一行");
+
 console.log("\n✅ 全部断言通过");

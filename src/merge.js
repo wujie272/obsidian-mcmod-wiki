@@ -1,6 +1,7 @@
 /* 已有笔记的「原地刷新」：只动站点数据，正文和用户自己的东西一概不碰。
  * - frontmatter：只更新站点元数据键，自定义键（created / modified / 自己的字段）保留
  * - 正文：替换「## 基本信息」与「## 支持版本」两段；没有版本段就补一个
+ *   （外加模板里的 `![cover](...)` 封面行，同样属于站点数据）
  * 纯函数，不依赖 Obsidian，方便单测。
  */
 
@@ -125,6 +126,18 @@ function mergeNote(content, detail) {
   const nextFm = updateFrontmatter(fm, updates);
 
   let lines = body.split("\n");
+
+  // 封面：模板里的 ![cover](...) 属于站点数据，跟着换；其余正文一字不动
+  const cover = detail.cover || "";
+  if (cover) {
+    const idx = lines.findIndex((l) => /^!\[cover\]\(.*\)\s*$/.test(l));
+    const next = "![cover](" + cover + ")";
+    if (idx >= 0 && lines[idx].trim() !== next) {
+      lines[idx] = next;
+      changed.push("封面");
+    }
+  }
+
   const rows = infoTable(detail);
   const it = rows ? "| 项目 | 内容 |\n| --- | --- |\n" + rows : "";
   if (it) {

@@ -25,10 +25,15 @@ function absUrl(href, base) {
   return h;
 }
 
+/** MC百科图片 CDN 的缩放后缀：xxx.jpg@480x300.jpg → xxx.jpg（原图） */
+function stripThumb(url) {
+  return String(url || "").replace(/@\d+x\d+\.(?:jpe?g|png|webp|gif)$/i, "");
+}
+
 function imgSrc(img) {
   const raw = img.getAttribute("data-src") || img.getAttribute("src") || "";
   if (!raw || /loading-colourful|loadfail|blank\.png|static\/public\/images/.test(raw)) return "";
-  return absUrl(raw);
+  return stripThumb(absUrl(raw));
 }
 
 function squash(s) {
@@ -387,4 +392,4 @@ function extractBody(doc, type) {
   return "";
 }
 
-module.exports = { htmlToMarkdown, htmlToMarkdownMixed, extractBody, absUrl, imgSrc };
+module.exports = { htmlToMarkdown, htmlToMarkdownMixed, extractBody, absUrl, imgSrc, stripThumb };
