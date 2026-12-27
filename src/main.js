@@ -8,6 +8,7 @@ const {
   requestUrl,
   normalizePath,
   SecretComponent,
+  FuzzySuggestModal,
 } = require("obsidian");
 
 const { McmodClient, FILTERS, isMcmodUrl, cleanText } = require("./mcmod.js");
@@ -22,6 +23,7 @@ const {
   upgradeTemplate,
   renderTemplate,
   fileNameFor,
+  templateFileLabel,
 } = require("./template.js");
 
 /** 钥匙串里这条 key 的默认名字（只存名字，值在 Obsidian 的 SecretStorage 里） */
@@ -47,6 +49,34 @@ function sourceBadge(source) {
   if (source === "modrinth") return "MR";
   if (source === "curseforge") return "CF";
   return "MC";
+}
+
+/* ------------------------------------------------------------------ */
+/* 模板选择器（参考 Templater 的 FuzzySuggester）                          */
+/* ------------------------------------------------------------------ */
+
+class TemplateFileSuggestModal extends FuzzySuggestModal {
+  /** @param {import("obsidian").App} app @param {(file: import("obsidian").TFile) => void} onChoose */
+  constructor(app, onChoose) {
+    super(app);
+    this.onChoose = onChoose;
+    this.setPlaceholder("输入模板名…（模糊匹配）");
+    this.emptyStateText = "库里没有 .md 文件";
+  }
+
+  getItems() {
+    const files = this.app.vault.getMarkdownFiles ? this.app.vault.getMarkdownFiles() : [];
+    return files.filter((f) => !/^\./.test(f.path)).sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  /** 列表里只显名字，不显 .md */
+  getItemText(file) {
+    return templateFileLabel(file.path);
+  }
+
+  onChooseItem(file) {
+    this.onChoose(file);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -403,7 +433,7 @@ class McmodSettingTab extends PluginSettingTab {
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text:
-        "在库里选一个 .md 当模板，以后改那个文件就等于改模板；不选就用内置默认模板。" +
+        "点「选择模板」在弹窗里模糊搜一个 .md（参考 Templater 的选择器），以后改那个文件就等于改模板；不选就用内置默认模板。" +
         "占位符：{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} " +
         "{{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} " +
         "{{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{versionTable}} {{versionSection}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} " +
@@ -413,21 +443,15 @@ class McmodSettingTab extends PluginSettingTab {
     const tplSetting = new Setting(containerEl).setName("模板文件");
     this.setTemplateDesc(tplSetting);
     tplSetting
-      .addSearch((s) => {
-        s.setPlaceholder("搜一个 .md，比如 Templates/模组模板.md")
-          .setValue(this.plugin.settings.templateFile || "")
-          .onChange(async (v) => {
-            this.plugin.settings.templateFile = v.trim();
-            await this.plugin.saveSettings();
-            this.setTemplateDesc(tplSetting);
-          })
-          .getSuggestions((query) => this.pickTemplateFiles(query))
-          .onChooseSuggestion(async (path) => {
-            this.plugin.settings.templateFile = path;
+      .addButton((b) =>
+        b.setButtonText("选择模板").onClick(() => {
+          new TemplateFileSuggestModal(this.app, async (file) => {
+            this.plugin.settings.templateFile = file.path;
             await this.plugin.saveSettings();
             this.display();
-          });
-      })
+          }).open();
+        })
+      )
       .addExtraButton((b) =>
         b
           .setIcon("x")
@@ -449,17 +473,6 @@ class McmodSettingTab extends PluginSettingTab {
     }
     const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
     setting.setDesc(file && file.extension === "md" ? "当前：" + path : `当前：「${path}」在库里找不到`);
-  }
-
-  /** 模板选择器的候选：库里所有 .md，按路径排序，最多 40 条 */
-  pickTemplateFiles(query) {
-    const q = String(query || "").trim().toLowerCase();
-    const all = (this.app.vault.getMarkdownFiles ? this.app.vault.getMarkdownFiles() : [])
-      .map((f) => f.path)
-      .filter((p) => !/^\./.test(p))
-      .sort((a, b) => a.localeCompare(b));
-    const hit = q ? all.filter((p) => p.toLowerCase().includes(q)) : all;
-    return hit.slice(0, 40);
   }
 
   /** 验证 key：结果丢到 Notice 里，不扰乱设置页 */
@@ -973,5 +986,7 @@ class MainPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 }
+
+MainPlugin.TemplateFileSuggestModal = TemplateFileSuggestModal;
 
 module.exports = MainPlugin;

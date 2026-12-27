@@ -53,6 +53,33 @@ function fakeVault(files) {
   await r.loadSettings();
   assert.strictEqual(r.settings.template, require("../src/template.js").LEGACY_TEMPLATE_1_1, "选了文件就不动内置模板");
 
+
+  // 7. 模板选择器（Templater 的 FuzzySuggester 路子）：全库 .md、去 .md 后缀、模糊匹配交给 Obsidian
+  const { templateFileLabel } = require("../src/template.js");
+  assert.strictEqual(templateFileLabel("Templates/模组模板.md"), "Templates/模组模板");
+  assert.strictEqual(templateFileLabel("a.B.MD"), "a.B", "只去末尾的 .md，大小写不敏感");
+
+  const Modal = Plugin.TemplateFileSuggestModal;
+  const app = {
+    vault: {
+      getMarkdownFiles: () => [
+        { path: "Templates/模组模板.md" },
+        { path: ".obsidian/配置.md" },
+        { path: "Notes/整合包模板.md" },
+      ],
+    },
+  };
+  let picked = null;
+  const modal = new Modal(app, (f) => { picked = f.path; });
+  const items = modal.getItems();
+  assert.strictEqual(items.length, 2, "隐藏目录里的 .md 不该出现");
+  assert.deepStrictEqual(items.map((f) => f.path), ["Notes/整合包模板.md", "Templates/模组模板.md"], "按路径排序");
+  assert.strictEqual(modal.getItemText(items[1]), "Templates/模组模板");
+  modal.onChooseItem(items[1]);
+  assert.strictEqual(picked, "Templates/模组模板.md", "回调拿到的应该是带 .md 的真路径");
+  modal.open();
+  assert.strictEqual(modal.opened, true, "应该是个弹窗");
+
   console.log("模板文件测试全过 ✓");
 })().catch((e) => {
   console.error("FAIL", e.message);

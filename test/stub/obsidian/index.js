@@ -8,4 +8,5 @@ class MarkdownView {}
 function requestUrl(){ return Promise.resolve({status:200,text:''}); }
 function normalizePath(p){ return p; }
 class SecretComponent { constructor(app, el){ this.app=app; this.el=el; } setValue(){ return this; } onChange(){ return this; } }
-module.exports = { Plugin, PluginSettingTab, Setting, Modal, Notice, MarkdownView, requestUrl, normalizePath, SecretComponent };
+class FuzzySuggestModal { constructor(app){ this.app=app; this.opened=false; } setPlaceholder(t){ this.placeholder=t; return this; } open(){ this.opened=true; } close(){ this.opened=false; } }
+module.exports = { Plugin, PluginSettingTab, Setting, Modal, Notice, MarkdownView, requestUrl, normalizePath, SecretComponent, FuzzySuggestModal };

@@ -298,6 +298,11 @@ function fileNameFor(detail, pattern) {
   return name || "MC百科条目";
 }
 
+/** 模板选择器里显示的名字：去掉 .md 后缀（Templater 的 FuzzySuggester 也这么显示） */
+function templateFileLabel(path) {
+  return String(path || "").replace(/\.md$/i, "");
+}
+
 module.exports = {
   DEFAULT_TEMPLATE,
   LEGACY_TEMPLATE,
@@ -305,6 +310,7 @@ module.exports = {
   upgradeTemplate,
   renderTemplate,
   fileNameFor,
+  templateFileLabel,
   buildContext,
   versionText,
   infoTable,
