@@ -7,6 +7,7 @@ const {
   MarkdownView,
   requestUrl,
   normalizePath,
+  SecretComponent,
 } = require("obsidian");
 
 const { McmodClient, FILTERS, isMcmodUrl, cleanText } = require("./mcmod.js");
@@ -23,6 +24,9 @@ const {
   fileNameFor,
 } = require("./template.js");
 
+/** 钥匙串里这条 key 的默认名字（只存名字，值在 Obsidian 的 SecretStorage 里） */
+const CF_SECRET_ID = "mcmod-wiki-curseforge-key";
+
 const DEFAULT_SETTINGS = {
   noteFolder: "Minecraft/模组",
   filenamePattern: "{{title}} ({{titleEn}})",
@@ -32,7 +36,8 @@ const DEFAULT_SETTINGS = {
   srcMcmod: true,
   srcModrinth: true,
   srcCurseforge: true,
-  curseforgeKey: "",
+  curseforgeSecretName: "", // 钥匙串里的密钥名；值本身不进 data.json
+  curseforgeKey: "", // 旧版明文，钥匙串不可用时才用
   updateExisting: true,
   template: DEFAULT_TEMPLATE,
 };
@@ -314,16 +319,52 @@ class McmodSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl)
-      .setName("CurseForge API Key")
-      .setDesc("在 console.curseforge.com 免费申请。填了才能搜索 CurseForge；只粘链接的话不用填。")
-      .addText((t) => {
+    /* CurseForge key：优先走钥匙串（Obsidian ≥ 1.11.4 的 SecretStorage），老版本退回明文输入 */
+    const keyState = this.plugin.curseforgeKeyState();
+    let keyStateText;
+    if (keyState.fromChain) keyStateText = " 当前：已配置 ✓（来自钥匙串）";
+    else if (keyState.fromPlain) keyStateText = " 当前：已配置（明文写在 data.json，建议搬进钥匙串）";
+    else if (keyState.secretMissing) keyStateText = ` 当前：钥匙串里找不到「${keyState.name}」——换一条或去钥匙串补上`;
+    else keyStateText = " 当前：未配置";
+
+    const keySetting = new Setting(containerEl).setName("CurseForge API Key");
+    if (this.plugin.hasSecretStorage() && typeof SecretComponent === "function") {
+      keySetting.setDesc(
+        "在 console.curseforge.com 免费申请。先在「设置 → 钥匙串」里添加一个密钥，再回来从这里选它；" +
+          "插件只记住密钥名字，值留在系统钥匙串里，不写进 data.json。" +
+          keyStateText
+      );
+      keySetting.addComponent((el) =>
+        new SecretComponent(this.app, el)
+          .setValue(this.plugin.settings.curseforgeSecretName || "")
+          .onChange(async (name) => {
+            this.plugin.settings.curseforgeSecretName = String(name || "").trim();
+            await this.plugin.saveSettings();
+            this.display();
+            void this.testCurseforgeKey(); // 选完立刻验，别等搜的时候才发现是错的
+          })
+      );
+    } else {
+      keySetting.setDesc(
+        "在 console.curseforge.com 免费申请。填了才能搜索 CurseForge；只粘链接的话不用填。" +
+          "（钥匙串需要 Obsidian 1.11.4 及以上，当前版本只能明文存在 data.json）" +
+          keyStateText
+      );
+      keySetting.addText((t) => {
         t.inputEl.type = "password";
         t.setPlaceholder("$2a$10$...").setValue(this.plugin.settings.curseforgeKey).onChange(async (v) => {
           this.plugin.settings.curseforgeKey = v.trim();
           await this.plugin.saveSettings();
+          this.queueKeyTest(); // 防抖：不然每敲一个字就打一次 API
         });
       });
+    }
+    keySetting.addButton((b) =>
+      b
+        .setButtonText("测试连接")
+        .setTooltip("拿当前生效的 key 打一次官方 API")
+        .onClick(() => void this.testCurseforgeKey())
+    );
 
     new Setting(containerEl)
       .setName("正文长度上限")
@@ -384,6 +425,28 @@ class McmodSettingTab extends PluginSettingTab {
       })
     );
   }
+
+  /** 验证 key：结果丢到 Notice 里，不扰乱设置页 */
+  async testCurseforgeKey() {
+    if (!this.plugin.curseforgeKeyState().ok) {
+      new Notice(this.plugin.curseforgeKeyHint(), 5000);
+      return { ok: false, message: "no key" };
+    }
+    const waiting = new Notice("正在验证 CurseForge API Key…", 0);
+    const res = await this.plugin.validateCurseforgeKey();
+    waiting.hide();
+    new Notice((res.ok ? "✓ " : "✗ ") + res.message, 5000);
+    return res;
+  }
+
+  /** 明文输入框的防抖：停手 900ms 才去验 */
+  queueKeyTest() {
+    if (this._keyTestTimer) window.clearTimeout(this._keyTestTimer);
+    this._keyTestTimer = window.setTimeout(() => {
+      this._keyTestTimer = null;
+      void this.testCurseforgeKey();
+    }, 900);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -400,7 +463,7 @@ class MainPlugin extends Plugin {
     };
     this.client = new McmodClient(this.http);
     this.mr = new ModrinthClient(this.http);
-    this.cf = new CurseforgeClient(this.http, () => this.settings.curseforgeKey);
+    this.cf = new CurseforgeClient(this.http, () => this.getCurseforgeKey());
     this.thumbCache = new Map();
 
     this.addRibbonIcon("book-open", "MC百科：搜索", () => this.openSearch("insert"));
@@ -572,7 +635,7 @@ class MainPlugin extends Plugin {
             source: "curseforge",
             items: [],
             total: 0,
-            error: e.needKey ? "需要 API Key（设置里填）" : e.message,
+            error: e.needKey ? this.curseforgeKeyHint() : e.message,
           }))
       );
     }
@@ -761,6 +824,78 @@ class MainPlugin extends Plugin {
     }
   }
 
+  /** 钥匙串（SecretStorage）可用吗？Obsidian ≥ 1.11.4，移动端同版本起也有 */
+  hasSecretStorage() {
+    const store = this.app && this.app.secretStorage;
+    return !!(store && typeof store.getSecret === "function" && typeof store.setSecret === "function");
+  }
+
+  /** key 到底处于什么状态：钥匙串有 / 只剩明文 / 选了名字但钥匙串里读不到 / 完全没配 */
+  curseforgeKeyState() {
+    const name = String(this.settings.curseforgeSecretName || "").trim();
+    const plain = String(this.settings.curseforgeKey || "").trim();
+    const hasStore = this.hasSecretStorage();
+    const chain = hasStore && name ? this.app.secretStorage.getSecret(name) : null;
+    const fromChain = !!chain && !!String(chain).trim();
+    return {
+      name,
+      fromChain,
+      fromPlain: !fromChain && !!plain,
+      secretMissing: !!name && hasStore && !fromChain,
+      ok: fromChain || !!plain,
+    };
+  }
+
+  /** 没配 key 时给用户看的原因：没配 vs 配了名字但钥匙串里没有（换设备最常见） */
+  curseforgeKeyHint() {
+    const st = this.curseforgeKeyState();
+    if (st.secretMissing) {
+      return `钥匙串里找不到「${st.name}」，去 设置 → 钥匙串 补一条，或换一个密钥`;
+    }
+    return "需要 API Key（设置 → 钥匙串里选一个）";
+  }
+
+  /** 当前生效的 CurseForge key：钥匙串优先，旧版明文兜底 */
+  getCurseforgeKey() {
+    const st = this.curseforgeKeyState();
+    if (st.fromChain) return String(this.app.secretStorage.getSecret(st.name)).trim();
+    return String(this.settings.curseforgeKey || "").trim();
+  }
+
+  /** 拿 key 打一次官方 API，确认它真的能用；不传 key 就用当前生效的那个 */
+  async validateCurseforgeKey(key) {
+    const value = String(key === undefined ? this.getCurseforgeKey() : key || "").trim();
+    if (!value) return { ok: false, message: "没配 key，没什么可验的" };
+    try {
+      const res = await this.http("https://api.curseforge.com/v1/games?index=0&pageSize=1", {
+        headers: { "x-api-key": value, Accept: "application/json" },
+      });
+      if (res.status === 200) return { ok: true, message: "key 有效 ✓" };
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, message: `CurseForge 拒了这把 key（HTTP ${res.status}）` };
+      }
+      return { ok: false, message: "CurseForge 返回 HTTP " + res.status };
+    } catch (e) {
+      return { ok: false, message: "连不上 CurseForge：" + ((e && e.message) || e) };
+    }
+  }
+
+  /** 旧版 data.json 里的明文 key → 钥匙串；写进去并回读校验成功才删明文 */
+  async migrateCurseforgeKey() {
+    const plain = String(this.settings.curseforgeKey || "").trim();
+    if (!plain || this.settings.curseforgeSecretName || !this.hasSecretStorage()) return;
+    try {
+      this.app.secretStorage.setSecret(CF_SECRET_ID, plain);
+      if (this.app.secretStorage.getSecret(CF_SECRET_ID) !== plain) throw new Error("回读校验不一致");
+      this.settings.curseforgeSecretName = CF_SECRET_ID;
+      this.settings.curseforgeKey = "";
+      await this.saveSettings();
+      new Notice("CurseForge API Key 已移入钥匙串，data.json 里的明文已清除。其他设备需在钥匙串里重新填一次。");
+    } catch (e) {
+      new Notice("CurseForge API Key 移入钥匙串失败，继续用 data.json 明文：" + e.message);
+    }
+  }
+
   async loadSettings() {
     const data = (await this.loadData()) || {};
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
@@ -784,6 +919,7 @@ class MainPlugin extends Plugin {
       await this.saveSettings();
       new Notice("MC百科助手：模板已升级（新增正文 / 相关链接 / 来源），你的自定义排版保留");
     }
+    await this.migrateCurseforgeKey();
   }
 
   async saveSettings() {

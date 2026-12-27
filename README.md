@@ -29,7 +29,12 @@
 - 搜索来源在设置里用三个开关自由组合（MC百科 / Modrinth / CurseForge），一个站挂了不影响其他。
 - 粘贴 `modrinth.com/mod/xxx` 或 `mcmod.cn/class/xxx` 都能直接生成笔记。
 - 生成笔记时会**互相挂链**：MC百科条目按英文名去 Modrinth 找同名项目，反之亦然，两边笔记都有对向链接（`modrinth:` / `mcmod:` 字段各存各的）。
-- CurseForge 的 API Key 在 `console.curseforge.com` 免费申请，填进设置才启用搜索；只贴链接的话不用。
+- CurseForge 的 API Key 在 `console.curseforge.com` 免费申请，配置后才启用搜索；只贴链接的话不用。
+- Key 默认走 Obsidian 的**钥匙串**（`SecretStorage`，需 Obsidian 1.11.4+）：在「设置 → 钥匙串」里添加一条密钥，再回到插件设置里从下拉框选中它。插件自己的 `data.json` 只留密钥**名字**，不存值，也就不会随 vault 同步出去。
+  - 旧版保存过的明文 key 会在加载时自动搬进钥匙串，回读校验通过后才删除明文；搬不动就继续用明文，不会把 key 弄丢。
+  - Obsidian < 1.11.4 或钥匙串不可用时自动退回明文输入框。
+  - `manifest.json` 的 `minAppVersion` 故意留在 1.4.0 吃这层回退。要学 BRAT 那种「只支持钥匙串」的干脆做法，把它改成 `1.11.4`，顺手删掉明文输入分支即可——代价是拦掉所有老版本用户。
+  - 钥匙串是本机的，换设备得在「设置 → 钥匙串」里重新填一次（`data.json` 里只剩名字，这时候等于没配）。
 - Modrinth 搜索会跟随设置里的「默认搜索范围」：模组 → `project_type:mod`，整合包 → `modpack`。
 
 ## 更新已有笔记
@@ -105,14 +110,3 @@ npm test
 
 - MC百科是社区站点，别拿它当压力测试对象：已做缓存，搜索是手动触发的，不会自动轮询。
 - 抓取依赖于站点当前的 HTML 结构，改版后可能需要在 `src/mcmod.js` 里调整选择器。
-
-## 更新日志
-
-- **1.6.4** 图片 URL 去掉 MC百科 CDN 的 `@宽x高.格式` 缩放后缀，封面与正文图都改抓原图；「更新已有笔记」现在也会刷新模板里的 `![cover](...)` 那一行。
-- **1.6.0** 搜索结果加缩略图：MC百科模组列表封面 / Modrinth 图标 / CurseForge logo，MC百科全站搜索的物品按 ID 推算图标；懒加载 + 加载失败首字占位。
-- **1.5.0** 接入 CurseForge：粘贴链接即可生成笔记（cfwidget），搜索需在设置里填官方 API Key；搜索来源改为三个独立开关；测试改用 `test/fixtures/` 快照。
-- **1.4.0** 更新已有笔记：生成时按 URL 查重并原地刷新，新增「刷新当前笔记的站点信息」命令与独立「支持版本」表；模板新增 `{{versionTable}}` `{{versionSection}}`。
-- **1.3.0** 设置里可选搜索来源（both / mcmod / modrinth），旧的「同时搜索 Modrinth」开关自动迁移。
-- **1.2.0** 支持 Modrinth：并行搜索分组显示、API 取详情、跨站互链；模板新增 `{{sourceLabel}}` `{{sourceKey}}` `{{links}}` `{{downloads}}` `{{license}}` `{{repo}}` `{{mcmodUrl}}` `{{modrinthUrl}}`。
-- **1.1.0** 抓取正文并转 Markdown（表格 / 宫格图 / 内链 / 样式合并），新增 `{{lead}}` `{{body}}` `{{bodySection}}` `{{bodyLength}}` 与「正文长度上限」设置；老版本的默认模板会自动升级。
-- **1.0.0** 搜索插入链接、条目生成笔记、剪贴板建笔记、右键搜索。
