@@ -197,3 +197,55 @@
   background: var(--background-modifier-border);
   color: var(--text-muted);
 }
+
+/* 分段控件（全部 / MC百科 / Modrinth / CurseForge） */
+.mcmod-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mcmod-tabs.is-hidden {
+  display: none;
+}
+
+.mcmod-tabs .mcmod-tab {
+  height: auto;
+  padding: 3px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mcmod-tabs .mcmod-tab:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.mcmod-tabs .mcmod-tab.is-active {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.mcmod-tabs .mcmod-sort {
+  margin-left: auto;
+  height: auto;
+  padding: 2px 6px;
+  font-size: 11px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.mcmod-tabs .mcmod-sort:hover {
+  color: var(--text-normal);
+}

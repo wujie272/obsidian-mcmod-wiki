@@ -53,4 +53,25 @@ function renderThumb(container, item, load) {
   container.appendChild(img);
 }
 
-module.exports = { renderThumb, thumbInitial };
+/** 按来源过滤分组：source = "all" | "mcmod" | "modrinth" | "curseforge" */
+function filterGroups(groups, source) {
+  const list = Array.isArray(groups) ? groups : [];
+  if (!source || source === "all") return list;
+  return list.filter((g) => g && g.source === source);
+}
+
+/** 排序：relevance 原样；downloads 按下载量倒序（没下载量的排后面，同分保顺序） */
+function sortItems(items, mode) {
+  const list = Array.isArray(items) ? items.slice() : [];
+  if (mode !== "downloads") return list;
+  return list
+    .map((it, i) => ({ it, i, d: it && it.downloads != null ? Number(it.downloads) : NaN }))
+    .sort((a, b) => {
+      const av = Number.isFinite(a.d) ? a.d : -1;
+      const bv = Number.isFinite(b.d) ? b.d : -1;
+      return bv - av || a.i - b.i;
+    })
+    .map((x) => x.it);
+}
+
+module.exports = { renderThumb, thumbInitial, filterGroups, sortItems };

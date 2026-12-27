@@ -15,7 +15,7 @@ const { McmodClient, FILTERS, isMcmodUrl } = require("./mcmod.js");
 const { ModrinthClient, isModrinthUrl } = require("./modrinth.js");
 const { CurseforgeClient, isCurseforgeUrl } = require("./curseforge.js");
 const { mergeNote } = require("./merge.js");
-const { renderThumb } = require("./ui.js");
+const { renderThumb, filterGroups, sortItems } = require("./ui.js");
 const {
   DEFAULT_TEMPLATE,
   upgradeTemplate,
@@ -48,6 +48,13 @@ function sourceBadge(source) {
   if (source === "curseforge") return "CF";
   return "MC";
 }
+
+/** 分段控件：来源过滤选项（只列出已启用的源） */
+const SOURCE_TABS = [
+  { source: "mcmod", label: "MC百科" },
+  { source: "modrinth", label: "Modrinth" },
+  { source: "curseforge", label: "CurseForge" },
+];
 
 /* ------------------------------------------------------------------ */
 /* 模板选择器（参考 Templater 的 FuzzySuggester）                          */
@@ -92,8 +99,12 @@ class McmodModal extends Modal {
     this.plugin = plugin;
     this.opts = opts || {};
     this.items = [];
+    this.groups = [];
     this.selected = -1;
     this.searching = false;
+    this.activeSource = "all";
+    this.sortMode = "relevance";
+    this.tabEls = [];
   }
 
   onOpen() {
@@ -113,6 +124,10 @@ class McmodModal extends Modal {
     this.inputEl.placeholder = "关键词，或粘贴 mcmod.cn / modrinth.com / curseforge.com 链接";
     this.inputEl.value = this.opts.initial || "";
     this.searchBtn = bar.createEl("button", { cls: "mcmod-btn", text: "搜索" });
+
+    // 分段控件：全部 / MC百科 / Modrinth / CurseForge + 右侧排序切换
+    this.tabsEl = contentEl.createDiv({ cls: "mcmod-tabs" });
+    this.buildTabs();
 
     this.hintEl = contentEl.createDiv({ cls: "mcmod-hint" });
     this.listEl = contentEl.createDiv({ cls: "mcmod-list" });
@@ -193,13 +208,12 @@ class McmodModal extends Modal {
     try {
       const groups = await this.plugin.searchAll(raw);
       this.groups = groups;
-      this.items = groups.reduce((acc, g) => acc.concat(g.items), []);
-      this.selected = this.items.length ? 0 : -1;
+      const total = groups.reduce((n, g) => n + (g.items ? g.items.length : 0), 0);
       const summary = groups
         .map((g) => (g.error ? g.label + " 失败" : g.label + " " + g.total))
         .join(" · ");
-      this.setHint(summary + (this.items.length ? "" : "，没有可用的结果"));
-      this.renderItems();
+      this.setHint(summary + (total ? "" : "，没有可用的结果"));
+      this.applyFilter();
     } catch (err) {
       this.setHint("搜索失败：" + err.message, true);
     } finally {
@@ -207,28 +221,92 @@ class McmodModal extends Modal {
     }
   }
 
+  /** 分段控件：只列已启用的来源；只开了一个源时整个控件不显 */
+  buildTabs() {
+    this.tabsEl.empty();
+    this.tabEls = [];
+    this.sortBtn = null;
+    const st = this.plugin.settings || {};
+    const on = {
+      mcmod: st.srcMcmod !== false,
+      modrinth: st.srcModrinth !== false,
+      curseforge: st.srcCurseforge !== false,
+    };
+    const tabs = [{ source: "all", label: "全部" }].concat(SOURCE_TABS.filter((t) => on[t.source]));
+    if (tabs.length < 3) {
+      this.tabsEl.addClass("is-hidden");
+      return;
+    }
+    for (const t of tabs) {
+      const b = this.tabsEl.createEl("button", { cls: "mcmod-tab", text: t.label });
+      b.dataset.source = t.source;
+      b.addEventListener("click", () => this.setSource(t.source));
+      this.tabEls.push(b);
+    }
+    this.sortBtn = this.tabsEl.createEl("button", { cls: "mcmod-sort", text: "按相关度" });
+    this.sortBtn.addEventListener("click", () => this.toggleSort());
+    this.paintTabs();
+  }
+
+  paintTabs() {
+    for (const b of this.tabEls) b.toggleClass("is-active", b.dataset.source === this.activeSource);
+  }
+
+  setSource(source) {
+    if (this.activeSource === source) return;
+    this.activeSource = source;
+    this.paintTabs();
+    this.applyFilter();
+  }
+
+  toggleSort() {
+    this.sortMode = this.sortMode === "downloads" ? "relevance" : "downloads";
+    if (this.sortBtn) this.sortBtn.setText(this.sortMode === "downloads" ? "按下载量 ↓" : "按相关度");
+    this.applyFilter();
+  }
+
+  /** 按当前 tab + 排序重算扁列表，键盘上下键走的是它 */
+  applyFilter() {
+    const flat = [];
+    for (const g of filterGroups(this.groups, this.activeSource)) {
+      for (const item of sortItems(g.items || [], this.sortMode)) flat.push(item);
+    }
+    this.items = flat;
+    this.selected = flat.length ? 0 : -1;
+    this.renderItems();
+  }
+
   renderItems() {
     this.listEl.empty();
-    if (!this.items.length) {
+    const groups = filterGroups(this.groups, this.activeSource);
+    const withItems = groups.filter((g) => (g.items || []).length);
+    // 单源 tab 里组头是废话；「全部」且多源都有结果时才用它分隔
+    const showHeads = this.activeSource === "all" && withItems.length > 1;
+
+    if (!withItems.length) {
+      const errs = groups.filter((g) => g.error).map((g) => g.label + "：" + g.error);
       this.listEl.createDiv({
         cls: "mcmod-empty",
-        text: "没有结果。MC百科的简单搜索只匹配标题/注册名/标签；Modrinth 以英文名为主。",
+        text: errs.length
+          ? "没有可用的结果。" + errs.join("；")
+          : this.activeSource === "all"
+            ? "没有结果。MC百科的简单搜索只匹配标题/注册名/标签；Modrinth 以英文名为主。"
+            : "这个来源没有结果，换个关键词，或切回「全部」看看。",
       });
       return;
     }
 
     let idx = 0;
-    for (const g of this.groups || []) {
-      if (!g.items.length && !g.error) continue;
-      const head = this.listEl.createDiv({ cls: "mcmod-group" });
-      head.createSpan({ cls: "mcmod-group-name", text: g.label });
-      head.createSpan({
-        cls: "mcmod-group-count",
-        text: g.error ? "× " + g.error : "约 " + g.total + " 条",
-      });
-      if (g.error) head.addClass("is-error");
+    for (const g of groups) {
+      const items = sortItems(g.items || [], this.sortMode);
+      if (!items.length) continue;
+      if (showHeads) {
+        const head = this.listEl.createDiv({ cls: "mcmod-group" });
+        head.createSpan({ cls: "mcmod-group-name", text: g.label });
+        head.createSpan({ cls: "mcmod-group-count", text: "约 " + g.total + " 条" });
+      }
 
-      for (const item of g.items) {
+      for (const item of items) {
         const i = idx++;
         const row = this.listEl.createDiv({ cls: "mcmod-item" });
         if (i === this.selected) row.addClass("is-selected");
