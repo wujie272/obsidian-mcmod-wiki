@@ -45,7 +45,8 @@ const http = async (u, opts) => {
     }
     if (u.includes("/mods/1/description")) return { status: 200, text: JSON.stringify({ data: "<p>hello <strong>world</strong></p>" }) };
     if (u.endsWith("/mods/1")) {
-      return { status: 200, text: JSON.stringify({ id: 1, name: "Create", slug: "create", summary: "Aesthetic tech", downloadCount: 999, logo: { thumbnailUrl: "https://x/z.png" }, categories: [{ name: "Technology" }], authors: [{ name: "simibubi" }], links: { sourceUrl: "https://github.com/x", wikiUrl: "https://wiki.x" }, latestFilesIndexes: [{ gameVersion: "1.21.1", modLoader: 1 }, { gameVersion: "1.20.1", modLoader: 4 }], dateCreated: "2020-01-01T00:00:00Z", dateModified: "2026-01-01T00:00:00Z" }) };
+      // 真实形状：单体响应包一层 data（之前 mock 没包，才让 .data 那层 bug 逃掉了）
+      return { status: 200, text: JSON.stringify({ data: { id: 1, name: "Create", slug: "create", summary: "Aesthetic tech", downloadCount: 999, logo: { thumbnailUrl: "https://x/z.png" }, license: { name: "MIT License", id: "mit" }, categories: [{ name: "Technology" }], authors: [{ name: "simibubi" }], links: { sourceUrl: "https://github.com/x", wikiUrl: "https://wiki.x" }, latestFilesIndexes: [{ gameVersion: "1.21.1", modLoader: 1 }, { gameVersion: "1.20.1", modLoader: 4 }], dateCreated: "2020-01-01T00:00:00Z", dateModified: "2026-01-01T00:00:00Z" } }) };
     }
     return { status: 404, text: "{}" };
   };
@@ -57,9 +58,23 @@ const http = async (u, opts) => {
   const dd = await withKey.detail("https://www.curseforge.com/minecraft/mc-mods/create");
   console.log("  详情:", dd.title, "| 分类:", dd.categories.join("、"), "| 链接:", dd.links.map((l) => l.label).join(","));
   console.log("  版本表:", JSON.stringify(dd.versions));
+  console.log("  作者:", dd.authors.map((a) => a.name).join(","), "| 许可:", dd.license, "| 下载:", dd.downloads);
   console.log("  正文:", dd.body);
   assert(dd.categories.includes("科技"));
   assert(dd.body.includes("hello **world**"));
+
+  // 官方 API 的关键字段：漏 .data 那层时这几个全是空的
+  assert.strictEqual(dd.id, "1");
+  assert.strictEqual(dd.title, "Create", "标题不该退化成 slug");
+  assert.deepStrictEqual(dd.authors.map((a) => a.name), ["simibubi"], "作者");
+  assert.strictEqual(dd.license, "MIT License", "许可");
+  assert.strictEqual(dd.downloads, 999, "下载量");
+  assert(dd.categories.includes("科技"), "分类");
+  assert.deepStrictEqual(dd.versions.map((v) => v.platform + ":" + v.versions.join(",")), ["Forge:1.21.1", "Fabric:1.20.1"], "版本表按加载器分组");
+  assert(dd.links.some((l) => l.label === "源码"), "源码链接");
+  const keys = dd.infos.map((i) => i.key);
+  assert(keys.includes("下载量") && keys.includes("许可") && keys.includes("最后更新"), "infos: " + keys.join(","));
+  assert(dd.cover.includes("z.png"), "封面");
 
   console.log("\n✅ 全部通过");
 })().catch((e) => { console.error("FAIL", e); process.exit(1); });

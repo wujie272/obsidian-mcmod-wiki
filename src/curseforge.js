@@ -281,28 +281,37 @@ class CurseforgeClient {
     if (!hit) throw new Error("CurseForge 上找不到这个项目");
 
     const mod = await this.json(API + "/mods/" + hit.id);
-    const info = this.baseDetail(kind, mod.slug || slug, base);
+    // 官方 API 的单体响应是 { data: {...} }，忘了脱这层就会什么都读不到（作者/许可/下载量全空）
+    const payload = mod && mod.data ? mod.data : mod || {};
+    const info = this.baseDetail(kind, payload.slug || slug, base);
     Object.assign(info, {
-      id: String(mod.id || ""),
-      title: mod.name || hit.name || slug,
-      description: mod.summary || "",
-      cover: (mod.logo && mod.logo.thumbnailUrl) || "",
-      downloads: mod.downloadCount || null,
-      license: (mod.license && (mod.license.name || mod.license.id)) || "",
+      id: String(payload.id != null ? payload.id : hit.id || ""),
+      title: payload.name || hit.name || slug,
+      description: payload.summary || hit.summary || "",
+      cover: (payload.logo && payload.logo.thumbnailUrl) || "",
+      downloads: payload.downloadCount != null ? payload.downloadCount : null,
+      license: (payload.license && (payload.license.name || payload.license.id)) || "",
     });
 
-    info.categories = (mod.categories || []).map((c) => CATEGORY_LABEL[c.name] || c.name);
-    info.tags = (mod.categories || []).map((c) => c.name);
+    info.categories = (payload.categories || []).map((c) => CATEGORY_LABEL[c.name] || c.name);
+    info.tags = (payload.categories || []).map((c) => c.name);
 
-    const loaders = [...new Set((mod.latestFilesIndexes || []).map((f) => loaderName(f.modLoader)).filter(Boolean))];
-    const mcVersions = [...new Set((mod.latestFilesIndexes || []).map((f) => f.gameVersion).filter((x) => x))];
-    if (mcVersions.length) {
-      info.versions = [
-        {
-          platform: loaders.length ? loaders.join(" / ") : "通用",
-          versions: mcVersions.slice(0, 30),
-        },
-      ];
+    // 按加载器分组，别把 Forge 的版本和 Fabric 的版本混成一堆
+    const verMap = new Map();
+    for (const f of payload.latestFilesIndexes || []) {
+      const platform = loaderName(f.modLoader) || "通用";
+      const mc = f.gameVersion;
+      if (!mc) continue;
+      if (!verMap.has(platform)) verMap.set(platform, []);
+      const list = verMap.get(platform);
+      if (!list.includes(mc)) list.push(mc);
+    }
+    const loaders = [...verMap.keys()].filter((p) => p !== "通用");
+    if (verMap.size) {
+      info.versions = [...verMap.entries()].map(([platform, versions]) => ({
+        platform,
+        versions: versions.slice(0, 30),
+      }));
     }
 
     info.infos.push({ key: "支持平台", value: "JAVA版 (JAVA Edition)" });
@@ -313,12 +322,13 @@ class CurseforgeClient {
       });
     }
     if (info.downloads != null) info.infos.push({ key: "下载量", value: fmtNum(info.downloads) });
-    if (mod.dateModified) info.infos.push({ key: "最后更新", value: dateOnly(mod.dateModified) });
-    if (mod.dateCreated) info.infos.push({ key: "发布", value: dateOnly(mod.dateCreated) });
+    if (info.license) info.infos.push({ key: "许可", value: info.license });
+    if (payload.dateModified) info.infos.push({ key: "最后更新", value: dateOnly(payload.dateModified) });
+    if (payload.dateCreated) info.infos.push({ key: "发布", value: dateOnly(payload.dateCreated) });
 
-    info.authors = (mod.authors || []).map((a) => ({ name: a.name, position: "" }));
+    info.authors = (payload.authors || []).map((a) => ({ name: a.name, position: "" }));
 
-    const links = mod.links || {};
+    const links = payload.links || {};
     for (const [label, href] of [["源码", links.sourceUrl], ["Wiki", links.wikiUrl]]) {
       if (href) info.links.push({ label, url: href });
     }

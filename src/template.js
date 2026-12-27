@@ -185,6 +185,13 @@ function infoTable(detail) {
   if (detail.categories.length) rows.push(["分类", detail.categories.join("、")]);
   for (const p of detail.infos) rows.push([p.key, p.value]);
 
+  // infos 里没有的就用 detail 上的字段补（不同数据源 push 得不太一样，免得漏行）
+  const has = (key) => detail.infos.some((p) => p.key === key);
+  if (detail.downloads != null && detail.downloads !== "" && !has("下载量")) {
+    rows.push(["下载量", fmtNum(detail.downloads)]);
+  }
+  if (detail.license && !has("许可")) rows.push(["许可", detail.license]);
+
   if (detail.tags.length) rows.push(["标签", detail.tags.join("、")]);
   if (detail.authors.length)
     rows.push(["作者", detail.authors.map((a) => (a.position ? a.name + "（" + a.position + "）" : a.name)).join("、")]);

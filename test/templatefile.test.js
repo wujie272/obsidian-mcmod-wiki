@@ -80,6 +80,29 @@ function fakeVault(files) {
   modal.open();
   assert.strictEqual(modal.opened, true, "应该是个弹窗");
 
+  // 8. infoTable：infos 里没 push 的下载量 / 许可也要补上行（CurseForge 官方那条路之前就是这么丢的）
+  const { infoTable } = require("../src/template.js");
+  const table = infoTable({
+    type: "模组",
+    categories: ["科技"],
+    infos: [{ key: "支持平台", value: "JAVA版 (JAVA Edition)" }],
+    tags: ["Technology"],
+    authors: [{ name: "simibubi", position: "" }],
+    status: "",
+    openSource: "",
+    downloads: 12345,
+    license: "MIT License",
+  });
+  assert.ok(table.includes("| 下载量 | 1.2 万 |"), table);
+  assert.ok(table.includes("| 许可 | MIT License |"), table);
+  assert.ok(table.includes("| 作者 | simibubi |"), table);
+  // infos 自带了就不重复
+  const table2 = infoTable({
+    type: "模组", categories: [], tags: [], authors: [], status: "", openSource: "",
+    infos: [{ key: "下载量", value: "999" }], downloads: 999, license: "",
+  });
+  assert.strictEqual(table2.match(/下载量/g).length, 1, "不该出现两行下载量");
+
   console.log("模板文件测试全过 ✓");
 })().catch((e) => {
   console.error("FAIL", e.message);
