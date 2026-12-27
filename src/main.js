@@ -11,15 +11,13 @@ const {
   FuzzySuggestModal,
 } = require("obsidian");
 
-const { McmodClient, FILTERS, isMcmodUrl, cleanText } = require("./mcmod.js");
+const { McmodClient, FILTERS, isMcmodUrl } = require("./mcmod.js");
 const { ModrinthClient, isModrinthUrl } = require("./modrinth.js");
 const { CurseforgeClient, isCurseforgeUrl } = require("./curseforge.js");
 const { mergeNote } = require("./merge.js");
 const { renderThumb } = require("./ui.js");
 const {
   DEFAULT_TEMPLATE,
-  LEGACY_TEMPLATE,
-  LEGACY_TEMPLATE_1_1,
   upgradeTemplate,
   renderTemplate,
   fileNameFor,

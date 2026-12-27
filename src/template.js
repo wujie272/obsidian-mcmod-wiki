@@ -154,12 +154,6 @@ function yamlList(arr) {
   return "[" + arr.map((x) => JSON.stringify(String(x))).join(", ") + "]";
 }
 
-function yamlScalar(v) {
-  const s = cleanText(v);
-  if (!s) return '""';
-  return JSON.stringify(s);
-}
-
 function versionText(versions) {
   if (!versions || !versions.length) return "";
   return versions

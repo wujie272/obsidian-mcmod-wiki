@@ -159,19 +159,6 @@
   font-size: 12px;
 }
 
-.mcmod-template-input {
-  width: 100%;
-  font-family: var(--font-monospace);
-  font-size: 13px;
-  line-height: 1.5;
-  padding: 8px;
-  border-radius: var(--radius-s, 6px);
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-modifier-form-field);
-  color: var(--text-normal);
-  resize: vertical;
-}
-
 /* 分组（MC百科 / Modrinth） */
 .mcmod-group {
   display: flex;
