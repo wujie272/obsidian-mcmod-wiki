@@ -39,7 +39,8 @@ const DEFAULT_SETTINGS = {
   curseforgeSecretName: "", // 钥匙串里的密钥名；值本身不进 data.json
   curseforgeKey: "", // 旧版明文，钥匙串不可用时才用
   updateExisting: true,
-  template: DEFAULT_TEMPLATE,
+  template: DEFAULT_TEMPLATE, // 旧版自带的内置模板文本（选了模板文件就忽略）
+  templateFile: "", // 库里某个 .md 的路径；改了那个文件就等于改模板
 };
 
 function sourceBadge(source) {
@@ -402,28 +403,63 @@ class McmodSettingTab extends PluginSettingTab {
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text:
+        "在库里选一个 .md 当模板，以后改那个文件就等于改模板；不选就用内置默认模板。" +
         "占位符：{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} " +
         "{{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} " +
         "{{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{versionTable}} {{versionSection}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} " +
         "{{sourceLabel}} {{sourceKey}} {{links}} {{downloads}} {{license}} {{repo}} {{mcmodUrl}} {{modrinthUrl}} {{date}} {{time}}",
     });
 
-    const ta = containerEl.createEl("textarea", { cls: "mcmod-template-input" });
-    ta.value = this.plugin.settings.template;
-    ta.rows = 18;
-    ta.addEventListener("change", async () => {
-      this.plugin.settings.template = ta.value;
-      await this.plugin.saveSettings();
-    });
-
-    new Setting(containerEl).addButton((b) =>
-      b.setButtonText("恢复默认模板").onClick(async () => {
-        this.plugin.settings.template = DEFAULT_TEMPLATE;
-        await this.plugin.saveSettings();
-        ta.value = DEFAULT_TEMPLATE;
-        new Notice("已恢复默认模板");
+    const tplSetting = new Setting(containerEl).setName("模板文件");
+    this.setTemplateDesc(tplSetting);
+    tplSetting
+      .addSearch((s) => {
+        s.setPlaceholder("搜一个 .md，比如 Templates/模组模板.md")
+          .setValue(this.plugin.settings.templateFile || "")
+          .onChange(async (v) => {
+            this.plugin.settings.templateFile = v.trim();
+            await this.plugin.saveSettings();
+            this.setTemplateDesc(tplSetting);
+          })
+          .getSuggestions((query) => this.pickTemplateFiles(query))
+          .onChooseSuggestion(async (path) => {
+            this.plugin.settings.templateFile = path;
+            await this.plugin.saveSettings();
+            this.display();
+          });
       })
-    );
+      .addExtraButton((b) =>
+        b
+          .setIcon("x")
+          .setTooltip("清空，改用内置默认模板")
+          .onClick(async () => {
+            this.plugin.settings.templateFile = "";
+            await this.plugin.saveSettings();
+            this.display();
+          })
+      );
+  }
+
+  /** 模板那一行的说明：当前选的啥 / 选了个库里没有的 */
+  setTemplateDesc(setting) {
+    const path = String(this.plugin.settings.templateFile || "").trim();
+    if (!path) {
+      setting.setDesc("当前：内置默认模板");
+      return;
+    }
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+    setting.setDesc(file && file.extension === "md" ? "当前：" + path : `当前：「${path}」在库里找不到`);
+  }
+
+  /** 模板选择器的候选：库里所有 .md，按路径排序，最多 40 条 */
+  pickTemplateFiles(query) {
+    const q = String(query || "").trim().toLowerCase();
+    const all = (this.app.vault.getMarkdownFiles ? this.app.vault.getMarkdownFiles() : [])
+      .map((f) => f.path)
+      .filter((p) => !/^\./.test(p))
+      .sort((a, b) => a.localeCompare(b));
+    const hit = q ? all.filter((p) => p.toLowerCase().includes(q)) : all;
+    return hit.slice(0, 40);
   }
 
   /** 验证 key：结果丢到 Notice 里，不扰乱设置页 */
@@ -776,12 +812,22 @@ class MainPlugin extends Plugin {
     }
   }
 
+  /** 模板文本：选了模板文件就读那个 .md，否则用内置/旧的 template 文本 */
+  async resolveTemplateText() {
+    const path = String(this.settings.templateFile || "").trim();
+    if (!path) return this.settings.template || DEFAULT_TEMPLATE;
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+    if (!file || file.extension !== "md") throw new Error("模板文件不存在：" + path);
+    return await this.app.vault.read(file);
+  }
+
   async createNoteFromDetail(detail) {
     const notice = new Notice("正在整理条目信息…", 0);
     try {
       await this.crossLink(detail);
       await this.fixDescription(detail);
       const s = this.settings;
+      const templateText = await this.resolveTemplateText();
       const folder = normalizePath(s.noteFolder || ".");
       if (!this.app.vault.getAbstractFileByPath(folder)) {
         try {
@@ -810,7 +856,7 @@ class MainPlugin extends Plugin {
         path = normalizePath(folder + "/" + name + " " + i + ".md");
         i += 1;
       }
-      const content = renderTemplate(s.template, detail, s);
+      const content = renderTemplate(templateText, detail, s);
       const file = await this.app.vault.create(path, content);
       notice.hide();
       new Notice("已生成笔记：" + path);
@@ -913,7 +959,8 @@ class MainPlugin extends Plugin {
     delete this.settings.enableModrinth;
     delete this.settings.sourceMode;
     // 老版本保存过的「原样默认模板」升级到带正文的新模板；用户自己改过的模板不动
-    const upgraded = upgradeTemplate(this.settings.template);
+    // 选了模板文件的，内置 template 已经不用了，不弹这个提示
+    const upgraded = this.settings.templateFile ? null : upgradeTemplate(this.settings.template);
     if (upgraded) {
       this.settings.template = upgraded;
       await this.saveSettings();
