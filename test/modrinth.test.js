@@ -4,7 +4,7 @@ global.DOMParser = new JSDOM("").window.DOMParser;
 const Plugin = require("../dist/main.js");
 const { McmodClient } = require("../src/mcmod.js");
 const { ModrinthClient } = require("../src/modrinth.js");
-const { DEFAULT_TEMPLATE } = require("../src/template.js");
+const MINI_TEMPLATE = require("./minitemplate.js");
 
 const http = async (url) => {
   const r = await fetch(url, { headers: { "User-Agent": "obsidian/1.7.7" } });
@@ -25,8 +25,8 @@ p.settings = {
   srcMcmod: true,
   srcModrinth: true,
   srcCurseforge: false,
-  template: DEFAULT_TEMPLATE,
 };
+  p.resolveTemplateText = async () => MINI_TEMPLATE;
 let out = null;
 p.app = {
   vault: {

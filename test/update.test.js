@@ -5,7 +5,7 @@ global.DOMParser = new JSDOM("").window.DOMParser;
 const Plugin = require("../dist/main.js");
 const { McmodClient } = require("../src/mcmod.js");
 const { ModrinthClient } = require("../src/modrinth.js");
-const { DEFAULT_TEMPLATE } = require("../src/template.js");
+const MINI_TEMPLATE = require("./minitemplate.js");
 
 const OLD = `---
 title: "工业复兴"
@@ -46,8 +46,8 @@ function makePlugin(updateExisting) {
     bodyLimit: 12000,
     sourceMode: "both",
     updateExisting,
-    template: DEFAULT_TEMPLATE,
   };
+  p.resolveTemplateText = async () => MINI_TEMPLATE;
   const file = { path: "Minecraft/模组/工业复兴.md", basename: "工业复兴" };
   const calls = { created: [], modified: [], opened: [] };
   let current = OLD;

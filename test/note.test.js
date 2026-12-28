@@ -4,7 +4,7 @@ global.DOMParser = new JSDOM("").window.DOMParser;
 const Plugin = require("../dist/main.js");
 const { McmodClient } = require("../src/mcmod.js");
 const { ModrinthClient } = require("../src/modrinth.js");
-const { DEFAULT_TEMPLATE } = require("../src/template.js");
+const MINI_TEMPLATE = require("./minitemplate.js");
 
 const files = {};
 const fetcher = async (url) => {
@@ -28,8 +28,8 @@ const fetcher = async (url) => {
     searchFilter: "1",
     openAfterCreate: true,
     enableModrinth: true,
-    template: DEFAULT_TEMPLATE,
   };
+  p.resolveTemplateText = async () => MINI_TEMPLATE;
   let created = null;
   p.app = {
     vault: {

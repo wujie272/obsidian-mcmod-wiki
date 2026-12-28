@@ -1,95 +1,6 @@
 /* 笔记模板渲染 —— 纯函数，可单独测试 */
 const { cleanText } = require("./mcmod.js");
 
-const DEFAULT_TEMPLATE = `---
-title: "{{title}}"
-aliases: {{aliases}}
-来源: {{sourceLabel}}
-{{sourceKey}}: {{url}}
-类型: {{type}}
-平台: {{platform}}
-运作方式: {{loader}}
-状态: {{status}}
-标签: {{tagsYaml}}
----
-
-# {{title}}{{titleEnSuffix}}
-
-![cover]({{cover}})
-
-{{lead}}
-{{bodySection}}
-
-## 相关链接
-
-{{links}}
-
-## 备注
-`;
-
-const LEGACY_TEMPLATE = `---
-title: "{{title}}"
-aliases: {{aliases}}
-mcmod: {{url}}
-类型: {{type}}
-平台: {{platform}}
-运作方式: {{loader}}
-状态: {{status}}
-标签: {{tagsYaml}}
----
-
-# {{title}}{{titleEnSuffix}}
-
-![cover]({{cover}})
-
-> {{description}}
-
-## 基本信息
-
-| 项目 | 内容 |
-| --- | --- |
-{{infoTable}}
-
-## 相关链接
-
-- [MC百科条目]({{url}})
-
-## 备注
-`;
-
-const LEGACY_TEMPLATE_1_1 = `---
-title: "{{title}}"
-aliases: {{aliases}}
-mcmod: {{url}}
-类型: {{type}}
-平台: {{platform}}
-运作方式: {{loader}}
-状态: {{status}}
-标签: {{tagsYaml}}
----
-
-# {{title}}{{titleEnSuffix}}
-
-![cover]({{cover}})
-
-{{lead}}
-## 基本信息
-
-| 项目 | 内容 |
-| --- | --- |
-{{infoTable}}
-
-{{versionSection}}
-
-{{bodySection}}
-
-## 相关链接
-
-- [MC百科条目]({{url}})
-
-## 备注
-`;
-
 function fmtNum(n) {
   const v = Number(n);
   if (!Number.isFinite(v)) return "";
@@ -100,47 +11,6 @@ function fmtNum(n) {
 
 /** 老模板升级：只补新增的东西，用户的排版和自定义字段原样保留。
  *  认不出是官方默认骨架就返回 null，不动手。 */
-function upgradeTemplate(tpl) {
-  const src = String(tpl || "");
-  if (!src.trim()) return null;
-  let next = src;
-  let touched = false;
-
-  // 1) v1.0.0 的简介引用块 → {{lead}}（有正文时不再重复输出简介）
-  if (!next.includes("{{lead}}") && /^> \{\{description\}\}[ \t]*$/m.test(next)) {
-    next = next.replace(/^> \{\{description\}\}[ \t]*$/m, "{{lead}}");
-    touched = true;
-  }
-
-  // 2) 硬编码的相关链接 → {{links}}（补上源码 / Wiki / 对站链接）
-  if (!next.includes("{{links}}") && /^- \[MC百科条目\]\(\{\{url\}\}\)[ \t]*$/m.test(next)) {
-    next = next.replace(/^- \[MC百科条目\]\(\{\{url\}\}\)[ \t]*$/m, "{{links}}");
-    touched = true;
-  }
-
-  // 3) 缺正文段落 → 在基本信息表后面补
-  if (!next.includes("{{bodySection}}") && next.includes("{{infoTable}}")) {
-    next = next.replace(/\{\{infoTable\}\}\s*\n/, "{{infoTable}}\n\n{{bodySection}}\n");
-    touched = true;
-  }
-
-  // 4) 补「支持版本」段（结构化版本表，更新笔记时按块替换）
-  if (!next.includes("{{versionSection}}") && next.includes("{{infoTable}}")) {
-    next = next.replace(/\{\{infoTable\}\}[ \t]*\n/, "{{infoTable}}\n\n{{versionSection}}\n");
-    touched = true;
-  }
-
-  // 5) 补「来源」字段（双站笔记一眼能分出哪来的）
-  if (!/^来源:/m.test(next) && /^---[ \t]*\r?\n/.test(next)) {
-    if (/^title:/m.test(next)) next = next.replace(/^(title:.*\r?\n)/m, "$1来源: {{sourceLabel}}\n");
-    else next = next.replace(/^---[ \t]*\r?\n/, "---\n来源: {{sourceLabel}}\n");
-    touched = true;
-  }
-
-  if (!touched || next === src) return null;
-  return next;
-}
-
 function yamlList(arr) {
   if (!arr || !arr.length) return "[]";
   return "[" + arr.map((x) => JSON.stringify(String(x))).join(", ") + "]";
@@ -275,7 +145,7 @@ function buildContext(detail, settings) {
 
 function renderTemplate(template, detail, settings) {
   const ctx = buildContext(detail, settings);
-  const out = String(template || DEFAULT_TEMPLATE).replace(/\{\{\s*(\w+)\s*\}\}/g, (m, key) => {
+  const out = String(template || "").replace(/\{\{\s*(\w+)\s*\}\}/g, (m, key) => {
     const v = ctx[key];
     return v == null ? "" : String(v);
   });
@@ -297,10 +167,6 @@ function templateFileLabel(path) {
 }
 
 module.exports = {
-  DEFAULT_TEMPLATE,
-  LEGACY_TEMPLATE,
-  LEGACY_TEMPLATE_1_1,
-  upgradeTemplate,
   renderTemplate,
   fileNameFor,
   templateFileLabel,

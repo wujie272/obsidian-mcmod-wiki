@@ -17,8 +17,6 @@ const { CurseforgeClient, isCurseforgeUrl } = require("./curseforge.js");
 const { mergeNote } = require("./merge.js");
 const { renderThumb, filterGroups, sortItems } = require("./ui.js");
 const {
-  DEFAULT_TEMPLATE,
-  upgradeTemplate,
   renderTemplate,
   fileNameFor,
   templateFileLabel,
@@ -39,7 +37,6 @@ const DEFAULT_SETTINGS = {
   curseforgeSecretName: "", // 钥匙串里的密钥名；值本身不进 data.json
   curseforgeKey: "", // 旧版明文，钥匙串不可用时才用
   updateExisting: true,
-  template: DEFAULT_TEMPLATE, // 旧版自带的内置模板文本（选了模板文件就忽略）
   templateFile: "", // 库里某个 .md 的路径；改了那个文件就等于改模板
 };
 
@@ -509,7 +506,7 @@ class McmodSettingTab extends PluginSettingTab {
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text:
-        "点「选择模板」在弹窗里模糊搜一个 .md（参考 Templater 的选择器），以后改那个文件就等于改模板；不选就用内置默认模板。" +
+        "点「选择模板」在弹窗里模糊搜一个 .md（参考 Templater 的选择器），以后改那个文件就等于改模板；没选模板文件就生成不了笔记。" +
         "占位符：{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} " +
         "{{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} " +
         "{{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{versionTable}} {{versionSection}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} " +
@@ -531,7 +528,7 @@ class McmodSettingTab extends PluginSettingTab {
       .addExtraButton((b) =>
         b
           .setIcon("x")
-          .setTooltip("清空，改用内置默认模板")
+          .setTooltip("清空（清空后需重新选一个才能生成）")
           .onClick(async () => {
             this.plugin.settings.templateFile = "";
             await this.plugin.saveSettings();
@@ -544,7 +541,7 @@ class McmodSettingTab extends PluginSettingTab {
   setTemplateDesc(setting) {
     const path = String(this.plugin.settings.templateFile || "").trim();
     if (!path) {
-      setting.setDesc("当前：内置默认模板");
+      setting.setDesc("当前：未选择（生成笔记前先选一个 .md）");
       return;
     }
     const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
@@ -901,10 +898,10 @@ class MainPlugin extends Plugin {
     }
   }
 
-  /** 模板文本：选了模板文件就读那个 .md，否则用内置/旧的 template 文本 */
+  /** 模板文本：只认库里选的模板文件（.md），没选就报错 */
   async resolveTemplateText() {
     const path = String(this.settings.templateFile || "").trim();
-    if (!path) return this.settings.template || DEFAULT_TEMPLATE;
+    if (!path) throw new Error("还没选模板文件：设置 → MC百科助手 → 笔记模板 → 选择模板");
     const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
     if (!file || file.extension !== "md") throw new Error("模板文件不存在：" + path);
     return await this.app.vault.read(file);
@@ -1073,14 +1070,7 @@ class MainPlugin extends Plugin {
     }
     delete this.settings.enableModrinth;
     delete this.settings.sourceMode;
-    // 老版本保存过的「原样默认模板」升级到带正文的新模板；用户自己改过的模板不动
-    // 选了模板文件的，内置 template 已经不用了，不弹这个提示
-    const upgraded = this.settings.templateFile ? null : upgradeTemplate(this.settings.template);
-    if (upgraded) {
-      this.settings.template = upgraded;
-      await this.saveSettings();
-      new Notice("MC百科助手：模板已升级（新增正文 / 相关链接 / 来源），你的自定义排版保留");
-    }
+    delete this.settings.template; // 旧版内置模板文本，现在模板只能是库里的 .md
     await this.migrateCurseforgeKey();
   }
 
