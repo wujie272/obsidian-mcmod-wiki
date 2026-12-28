@@ -39,7 +39,8 @@ function fakeVault(files) {
   q.settings = {};
   q.app = { vault: fakeVault({}) };
   const tpl = await q.resolveTemplateText();
-  assert.ok(tpl.includes("{{title}}") && tpl.includes("{{infoTable}}"), "应兜回内置默认模板");
+  assert.ok(tpl.includes("{{title}}") && tpl.includes("{{bodySection}}"), "应兜回内置默认模板");
+  assert.ok(!tpl.includes("{{infoTable}}") && !tpl.includes("{{versionSection}}"), "默认模板不再带基本信息表和支持版本段");
 
   // 6. 选了模板文件时，启动不再弹「模板已升级」（内置 template 已经不用了）
   const r = new Plugin();

@@ -102,10 +102,13 @@ npm test
 
 ## 模板占位符
 
-`{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} {{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} {{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} {{date}} {{time}}`
+`{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} {{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} {{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{versionSection}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} {{date}} {{time}}`
 
 其中 `{{bodySection}}` = 有正文时的「## 介绍 + 正文」整块（没正文就整块消失），
 `{{lead}}` = 没有正文时才输出的简介引用块，避免和正文第一段重复。
+
+内置默认模板**不带「## 基本信息」表和「## 支持版本」段**了；想要就自己在模板里写 `{{infoTable}}` / `{{versionSection}}`（后者自带 `## 支持版本` 标题）。
+`刷新当前笔记的站点信息` 只在笔记里已有这两段时才替换，不会把它们塞回来。
 
 模板里写 `{{...}}` 之外，也可以直接写 Templater 语法（`<% tp.file.path(true) %>` 之类）：
 生成笔记后插件会把它交给 Templater 跑一遍（装了并启用了 Templater 才行，没装就原样留着）。

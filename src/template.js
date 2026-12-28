@@ -18,14 +18,6 @@ aliases: {{aliases}}
 ![cover]({{cover}})
 
 {{lead}}
-## 基本信息
-
-| 项目 | 内容 |
-| --- | --- |
-{{infoTable}}
-
-{{versionSection}}
-
 {{bodySection}}
 
 ## 相关链接

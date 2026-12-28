@@ -86,4 +86,31 @@ assert.strictEqual(r5.content, r4.content, "封面已是最新时不应再改");
 // 没有封面行的笔记不乱插
 assert(!r.content.includes("![cover]"), "没封面行就别硬塞一行");
 
+
+// 模板里不要「基本信息 / 支持版本」两段时，刷新笔记不能把它们硬塞回来
+const lean = `---
+title: "机械动力"
+mcmod: https://www.mcmod.cn/class/2021.html
+类型: 模组
+---
+
+# 机械动力 · Create
+
+> 简介块
+
+这是我自己写的正文。
+
+## 相关链接
+
+- [MC百科](https://www.mcmod.cn/class/1595.html)
+
+## 备注
+`;
+const r6 = mergeNote(lean, detail);
+assert(!r6.content.includes("## 基本信息"), "没有基本信息段就别插回去");
+assert(!r6.content.includes("## 支持版本"), "没有支持版本段就别插回去");
+assert(!r6.content.includes("| 项目 | 内容 |"), "别偷偷塞表格");
+assert(r6.content.includes("这是我自己写的正文"), "正文不能动");
+assert(r6.changed.includes("frontmatter"), "frontmatter 还是要更新");
+
 console.log("\n✅ 全部断言通过");
