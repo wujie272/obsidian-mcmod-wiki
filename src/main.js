@@ -910,6 +910,31 @@ class MainPlugin extends Plugin {
     return await this.app.vault.read(file);
   }
 
+  /**
+   * 模板里写了 <% ... %> 时，把它们交给 Templater 自己跑（没装 / 没有解析接口就跳过）。
+   * 我们自己只会换 {{...}}，<% %> 走 vault.create 是不会被触发的。
+   */
+  async applyTemplater(file, content) {
+    if (!/<%[\s\S]*?%>/.test(content || "")) return;
+    const tpPlugin = this.app && this.app.plugins && this.app.plugins.plugins
+      ? this.app.plugins.plugins["templater-obsidian"]
+      : null;
+    const templater = tpPlugin && tpPlugin.templater;
+    if (!templater) return;
+    if (typeof templater.parse_template !== "function" || typeof templater.create_running_config !== "function") {
+      new Notice("Templater 版本对不上，跳过 <% %> 处理", 5000);
+      return;
+    }
+    try {
+      // RunMode.CreateNewFromTemplate === 0；target_file 就是刚建好的那篇，tp.file.path() 靠它
+      const config = templater.create_running_config(undefined, file, 0);
+      const out = await templater.parse_template(config, content);
+      if (typeof out === "string" && out !== content) await this.app.vault.modify(file, out);
+    } catch (err) {
+      new Notice("Templater 处理模板语法失败：" + err.message, 5000);
+    }
+  }
+
   async createNoteFromDetail(detail) {
     const notice = new Notice("正在整理条目信息…", 0);
     try {
@@ -947,6 +972,7 @@ class MainPlugin extends Plugin {
       }
       const content = renderTemplate(templateText, detail, s);
       const file = await this.app.vault.create(path, content);
+      await this.applyTemplater(file, content);
       notice.hide();
       new Notice("已生成笔记：" + path);
       if (s.openAfterCreate) {
