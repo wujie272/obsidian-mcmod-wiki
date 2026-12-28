@@ -86,6 +86,11 @@ function buildBody(detail, settings) {
   return cut.slice(0, at).trimEnd() + tail;
 }
 
+/** YAML 标量：一律用 JSON 引号包起来，描述里的 ": " / " #" / 引号才不会把 frontmatter 写坏 */
+function yamlString(v) {
+  return JSON.stringify(cleanText(v));
+}
+
 function buildContext(detail, settings) {
   const infos = detail.infos || [];
   const bodyText = buildBody(detail, settings);
@@ -104,6 +109,7 @@ function buildContext(detail, settings) {
   const d = new Date();
   return {
     title: detail.title || "",
+    titleYaml: yamlString(detail.title),
     titleEn: detail.titleEn || "",
     titleEnSuffix: detail.titleEn ? " · " + detail.titleEn : "",
     url: detail.url || "",
@@ -116,6 +122,7 @@ function buildContext(detail, settings) {
     loaderText,
     env: get("运行环境") || "",
     categories: (detail.categories || []).join("、"),
+    categoriesYaml: yamlList(detail.categories || []),
     category: (detail.categories || [])[0] || "",
     tags: (detail.tags || []).join(", "),
     tagsYaml: yamlList(detail.tags || []),
@@ -123,7 +130,9 @@ function buildContext(detail, settings) {
     aliasesYaml: yamlList(aliases).replace(/^\[|\]$/g, "").split(", ").filter(Boolean).map((x) => "  - " + x).join("\n") || "",
     versions: versionText(detail.versions || []),
     authors: (detail.authors || []).map((a) => a.name).join("、"),
+    authorsYaml: yamlList((detail.authors || []).map((a) => a.name)),
     description: cleanText(detail.description || ""),
+    descriptionYaml: yamlString(detail.description),
     cover: detail.cover || "",
     infoTable: infoTable(detail),
     versionTable: versionTable(detail),

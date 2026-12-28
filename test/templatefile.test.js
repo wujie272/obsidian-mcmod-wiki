@@ -113,6 +113,32 @@ function fakeVault(files) {
   const out2 = renderTemplate("运作方式: {{loader}}", { ...detail, infos: [] }, {});
   assert.strictEqual(out2.trim(), "运作方式: []", "没加载器就空列表，别吐空串");
 
+
+  // 10. YAML 安全版占位符：描述里带 ": " / "#" / 引号也不会把 frontmatter 写坏
+  const risky = {
+    title: 'Create: Steam \'n\' Rails', titleEn: "x", type: "模组",
+    categories: ["科技", "运输"], tags: ["Technology"],
+    authors: [{ name: "The Railways Team" }, { name: "A&B" }],
+    infos: [], versions: [], links: [], body: "",
+    description: "Aesthetic tech: addons & #1 tracks - more",
+    url: "https://x", source: "curseforge",
+  };
+  const y = renderTemplate(
+    "title: {{titleYaml}}\nauthors: {{authorsYaml}}\ncategories: {{categoriesYaml}}\ndesc: {{descriptionYaml}}\n",
+    risky, {}
+  );
+  assert.strictEqual(y, [
+    'title: "Create: Steam \'n\' Rails"',
+    'authors: ["The Railways Team", "A&B"]',
+    'categories: ["科技", "运输"]',
+    'desc: "Aesthetic tech: addons & #1 tracks - more"',
+    "",
+  ].join("\n"));
+  // 空值也给一对引号，省得属性类型时有时无
+  const empty = renderTemplate("t: {{titleYaml}} d: {{descriptionYaml}} a: {{authorsYaml}} c: {{categoriesYaml}}",
+    { title: "", description: null, authors: [], categories: [], tags: [], infos: [], versions: [], links: [] }, {});
+  assert.strictEqual(empty, 't: "" d: "" a: [] c: []');
+
   console.log("模板文件测试全过 ✓");
 })().catch((e) => {
   console.error("FAIL", e.message);

@@ -106,6 +106,8 @@ npm test
 
 还有 `{{source}} {{sourceLabel}} {{sourceKey}} {{links}} {{versionTable}} {{downloads}} {{license}} {{repo}} {{mcmodUrl}} {{modrinthUrl}} {{aliasesYaml}} {{folder}}`。
 
+写 frontmatter 建议用 YAML 安全版：`{{titleYaml}}` `{{descriptionYaml}}`（带引号，里面出现 `: ` 或 `#` 也不会把属性写坏）、`{{authorsYaml}}` `{{categoriesYaml}}` `{{tagsYaml}}` `{{aliases}}` `{{loader}}`（列表）。
+
 其中 `{{bodySection}}` = 有正文时的「## 介绍 + 正文」整块（没正文就整块消失），
 `{{lead}}` = 没有正文时才输出的简介引用块，避免和正文第一段重复。
 `{{loader}}` = YAML 列表（`["Forge", "Fabric"]`），写在 `运作方式: {{loader}}` 后面属性面板就是列表；`{{loaderText}}` = 老的 `Forge / Fabric` 一行文本。
