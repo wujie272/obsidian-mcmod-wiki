@@ -6,6 +6,7 @@
  */
 
 const { htmlToMarkdownMixed } = require("./body.js");
+const { guessOpenSource } = require("./opensource.js");
 
 const WIDGET = "https://api.cfwidget.com";
 const API = "https://api.curseforge.com/v1";
@@ -262,6 +263,7 @@ class CurseforgeClient {
       .filter((m) => m && m.username)
       .map((m) => ({ name: m.username, position: m.title === "Owner" ? "所有者" : m.title === "Member" ? "" : m.title }));
     if (data.license) info.license = String(data.license);
+    info.openSource = guessOpenSource({ description: data.description, licenseName: info.license });
 
     if (data.description) {
       const doc = new DOMParser().parseFromString("<div id='cf-body'>" + data.description + "</div>", "text/html");
@@ -332,6 +334,11 @@ class CurseforgeClient {
     for (const [label, href] of [["源码", links.sourceUrl], ["Wiki", links.wikiUrl]]) {
       if (href) info.links.push({ label, url: href });
     }
+    info.openSource = guessOpenSource({
+      sourceUrl: links.sourceUrl,
+      licenseId: payload.license ? payload.license.id : "",
+      licenseName: payload.license ? payload.license.name : "",
+    });
 
     try {
       const desc = await this.json(API + "/mods/" + hit.id + "/description");

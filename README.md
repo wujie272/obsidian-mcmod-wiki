@@ -106,6 +106,8 @@ npm test
 
 还有 `{{source}} {{sourceLabel}} {{sourceKey}} {{links}} {{versionTable}} {{downloads}} {{license}} {{repo}} {{mcmodUrl}} {{modrinthUrl}} {{aliasesYaml}} {{folder}}`。
 
+`{{openSource}}`：MC百科直接取条目页的「开源/闭源」；Modrinth / CurseForge 没有这个字段，按源码链接（source_url / links.sourceUrl / 正文里的 github、gitlab、gitee、codeberg 链接）和许可证猜，认不准就给空串。
+
 写 frontmatter 建议用 YAML 安全版：`{{titleYaml}}` `{{descriptionYaml}}`（带引号，里面出现 `: ` 或 `#` 也不会把属性写坏）、`{{authorsYaml}}` `{{categoriesYaml}}` `{{tagsYaml}}` `{{aliases}}` `{{loader}}`（列表）。
 
 其中 `{{bodySection}}` = 有正文时的「## 介绍 + 正文」整块（没正文就整块消失），

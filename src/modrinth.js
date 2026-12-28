@@ -4,6 +4,7 @@
  */
 
 const { htmlToMarkdownMixed } = require("./body.js");
+const { guessOpenSource } = require("./opensource.js");
 
 const API = "https://api.modrinth.com/v2";
 const SITE = "https://modrinth.com";
@@ -206,7 +207,11 @@ class ModrinthClient {
       cover: p.icon_url || "",
       description: p.description || "",
       status: p.status === "approved" ? "" : p.status || "",
-      openSource: "",
+      openSource: guessOpenSource({
+        sourceUrl: p.source_url,
+        licenseId: p.license ? p.license.id : "",
+        licenseName: p.license ? p.license.name : "",
+      }),
       categories: (p.categories || []).map((c) => CATEGORY_LABEL[c] || c),
       tags: p.categories || [],
       infos,
