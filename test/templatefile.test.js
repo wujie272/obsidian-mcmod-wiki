@@ -96,6 +96,23 @@ function fakeVault(files) {
   });
   assert.strictEqual(table2.match(/下载量/g).length, 1, "不该出现两行下载量");
 
+
+  // 9. {{loader}} 输出 YAML 列表，{{loaderText}} 还是原来那行文本
+  const { renderTemplate } = require("../src/template.js");
+  const detail = {
+    title: "机械动力", titleEn: "Create", type: "模组",
+    categories: [], tags: [], authors: [],
+    infos: [{ key: "运作方式", value: "Forge / Fabric / NeoForge" }],
+    versions: [], links: [], body: "", description: "",
+    url: "https://www.mcmod.cn/class/1595.html", source: "mcmod",
+    sourceLabel: "MC百科", sourceKey: "mcmod",
+  };
+  const out = renderTemplate("运作方式: {{loader}}\n文本: {{loaderText}}", detail, {});
+  assert.ok(out.includes('运作方式: ["Forge", "Fabric", "NeoForge"]'), out);
+  assert.ok(out.includes("文本: Forge / Fabric / NeoForge"), out);
+  const out2 = renderTemplate("运作方式: {{loader}}", { ...detail, infos: [] }, {});
+  assert.strictEqual(out2.trim(), "运作方式: []", "没加载器就空列表，别吐空串");
+
   console.log("模板文件测试全过 ✓");
 })().catch((e) => {
   console.error("FAIL", e.message);

@@ -98,6 +98,9 @@ function buildContext(detail, settings) {
   const links = detail.links && detail.links.length ? detail.links : [{ label: "条目", url: detail.url }];
   const linksMd = links.map((l) => "- [" + l.label + "](" + l.url + ")").join("\n");
   const repo = (detail.links || []).find((l) => /源码|仓库|GitHub/i.test(l.label));
+  // 加载器：{{loader}} 给 YAML 列表（["Forge", "Fabric"]），{{loaderText}} 给原来那行文本
+  const loaderText = get("运作方式") || "";
+  const loaders = [...new Set(loaderText.split("/").map((x) => x.trim()).filter(Boolean))];
   const d = new Date();
   return {
     title: detail.title || "",
@@ -109,7 +112,8 @@ function buildContext(detail, settings) {
     status: detail.status || "",
     openSource: detail.openSource || "",
     platform: get("支持平台") || get("平台") || "",
-    loader: get("运作方式") || "",
+    loader: loaders.length ? yamlList(loaders) : "[]",
+    loaderText,
     env: get("运行环境") || "",
     categories: (detail.categories || []).join("、"),
     category: (detail.categories || [])[0] || "",

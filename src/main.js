@@ -508,7 +508,7 @@ class McmodSettingTab extends PluginSettingTab {
       text:
         "点「选择模板」在弹窗里模糊搜一个 .md（参考 Templater 的选择器），以后改那个文件就等于改模板；没选模板文件就生成不了笔记。" +
         "占位符：{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} " +
-        "{{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} " +
+        "{{platform}} {{loader}} {{loaderText}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} " +
         "{{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{versionTable}} {{versionSection}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} " +
         "{{sourceLabel}} {{sourceKey}} {{links}} {{downloads}} {{license}} {{repo}} {{mcmodUrl}} {{modrinthUrl}} {{date}} {{time}}",
     });

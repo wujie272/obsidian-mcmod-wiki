@@ -113,4 +113,9 @@ assert(!r6.content.includes("| 项目 | 内容 |"), "别偷偷塞表格");
 assert(r6.content.includes("这是我自己写的正文"), "正文不能动");
 assert(r6.changed.includes("frontmatter"), "frontmatter 还是要更新");
 
+
+// 刷新时「运作方式」也写成 YAML 列表，和模板生成的保持一致
+const r7 = mergeNote(note, detail);
+assert.ok(/^运作方式: \[/m.test(r7.content), "运作方式应是列表: " + (r7.content.match(/^运作方式.*$/m) || [""])[0]);
+
 console.log("\n✅ 全部断言通过");

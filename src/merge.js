@@ -104,7 +104,12 @@ function siteUpdates(detail) {
   push(detail.sourceKey || (detail.source === "modrinth" ? "modrinth" : "mcmod"), detail.url);
   push("类型", detail.type);
   push("平台", (detail.infos || []).find((i) => i.key === "支持平台") ? (detail.infos || []).find((i) => i.key === "支持平台").value : "");
-  push("运作方式", (detail.infos || []).find((i) => i.key === "运作方式") ? (detail.infos || []).find((i) => i.key === "运作方式").value : "");
+  const loaderInfo = (detail.infos || []).find((i) => i.key === "运作方式");
+  const loaders = String((loaderInfo && loaderInfo.value) || "")
+    .split("/")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  push("运作方式", loaders.length ? loaders : "");
   push("状态", detail.status);
   if (detail.tags && detail.tags.length) updates.push({ key: "标签", value: detail.tags });
   return updates;
