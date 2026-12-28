@@ -7,8 +7,6 @@
 
 const { infoTable, versionTable } = require("./template.js");
 
-const SITE_KEYS = ["来源", "mcmod", "modrinth", "类型", "平台", "运作方式", "状态", "标签"];
-
 function escapeRe(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -169,4 +167,4 @@ function mergeNote(content, detail) {
   return { content: next.replace(BOM, ""), changed };
 }
 
-module.exports = { mergeNote, splitNote, updateFrontmatter, findSection, siteUpdates, SITE_KEYS };
+module.exports = { mergeNote, splitNote, updateFrontmatter, findSection, siteUpdates };

@@ -104,6 +104,8 @@ npm test
 
 `{{title}} {{titleEn}} {{titleEnSuffix}} {{url}} {{id}} {{type}} {{status}} {{openSource}} {{platform}} {{loader}} {{env}} {{categories}} {{category}} {{tags}} {{tagsYaml}} {{aliases}} {{versions}} {{authors}} {{description}} {{cover}} {{infoTable}} {{versionSection}} {{lead}} {{body}} {{bodySection}} {{bodyLength}} {{date}} {{time}}`
 
+还有 `{{source}} {{sourceLabel}} {{sourceKey}} {{links}} {{versionTable}} {{downloads}} {{license}} {{repo}} {{mcmodUrl}} {{modrinthUrl}} {{aliasesYaml}} {{folder}}`。
+
 其中 `{{bodySection}}` = 有正文时的「## 介绍 + 正文」整块（没正文就整块消失），
 `{{lead}}` = 没有正文时才输出的简介引用块，避免和正文第一段重复。
 
